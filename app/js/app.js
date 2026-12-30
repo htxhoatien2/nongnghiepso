@@ -161,6 +161,7 @@ const App = {
     }
 
     this.currentTab = tabId;
+    this.closeMobileModulesMenu();
 
     // Toggle Panes: Explicitly show target and hide others
     document.querySelectorAll('.tab-pane').forEach(p => {
@@ -185,6 +186,11 @@ const App = {
 
     // Update Mobile Curved Bottom Nav Active State (both regular buttons and center button)
     document.querySelectorAll('.app-mobile-nav .mob-nav-btn, .app-mobile-nav .mob-center-btn').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.tab === tabId);
+    });
+
+    // Update Mobile All-Modules Drawer Active State
+    document.querySelectorAll('#mobile-modules-drawer .mob-drawer-item').forEach(btn => {
       btn.classList.toggle('active', btn.dataset.tab === tabId);
     });
 
@@ -327,7 +333,30 @@ const App = {
           App.closeFloatingQuickMenu();
         }
       }
+
+      // Close mobile modules drawer when clicking outside
+      const mobDrawer = document.getElementById('mobile-modules-drawer');
+      const mobMenuBtn = document.getElementById('btn-mobile-modules-menu');
+      if (mobDrawer && mobDrawer.style.display !== 'none') {
+        if (!mobDrawer.contains(e.target) && !(mobMenuBtn && mobMenuBtn.contains(e.target))) {
+          App.closeMobileModulesMenu();
+        }
+      }
     });
+  },
+
+  toggleMobileModulesMenu(event) {
+    if (event) event.stopPropagation();
+    const drawer = document.getElementById('mobile-modules-drawer');
+    if (!drawer) return;
+    const isVisible = drawer.style.display === 'block';
+    drawer.style.display = isVisible ? 'none' : 'block';
+    if (!isVisible && window.lucide) lucide.createIcons();
+  },
+
+  closeMobileModulesMenu() {
+    const drawer = document.getElementById('mobile-modules-drawer');
+    if (drawer) drawer.style.display = 'none';
   },
 
   // Floating Quick Menu / Speed-Dial Toggle

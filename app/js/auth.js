@@ -714,6 +714,20 @@ const AgriAuth = {
       btn.style.display = 'flex';
     });
 
+    // Mobile All-Modules Drawer: mirror RBAC visibility of desktop nav
+    document.querySelectorAll('#mobile-modules-drawer .mob-drawer-item').forEach(btn => {
+      const tab = btn.dataset.tab;
+      if (tab === 'tab-home') {
+        btn.style.display = 'flex';
+      } else if (!loggedIn) {
+        btn.style.display = 'none';
+      } else {
+        const mod = moduleMap[tab];
+        const canSee = (mod === 'admin') ? (this.canAdmin('admin') || this.canView('admin')) : this.canView(mod);
+        btn.style.display = canSee ? 'flex' : 'none';
+      }
+    });
+
     // 2. FIELD WEIGHING QUICK BUBBLE & PURCHASING CONTROLS
     const bubble = document.getElementById('floating-weighing-bubble');
     if (bubble) {

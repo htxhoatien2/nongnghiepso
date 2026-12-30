@@ -49,7 +49,7 @@
     if ('caches' in window) {
       caches.keys().then(function(names) {
         for (var name of names) {
-          if (name !== 'agrigis-pwa-v3.4.0') {
+          if (name !== 'agrigis-pwa-v3.4.1') {
             caches.delete(name);
           }
         }
@@ -58,7 +58,7 @@
   </script>
 
   <!-- Custom CSS with Cache Buster -->
-  <link rel="stylesheet" href="css/style.css?v=3.4.0">
+  <link rel="stylesheet" href="css/style.css?v=3.4.1">
 </head>
 <body class="light-mode">
   <div id="app" class="app-container">
@@ -94,6 +94,11 @@
           <span id="sync-status-dot" class="status-dot pulse-emerald"></span>
           <span id="sync-status-text" class="status-text">Trực tuyến</span>
         </div>
+
+        <!-- Mobile All-Modules Drawer Toggle (visible <= 768px) -->
+        <button type="button" class="header-btn mobile-only-btn" id="btn-mobile-modules-menu" onclick="App.toggleMobileModulesMenu(event)" title="Mở danh sách tất cả phân hệ">
+          <i data-lucide="layout-grid"></i>
+        </button>
 
         <!-- Dark/Light Mode Toggle -->
         <button class="header-btn" id="btn-theme-toggle" title="Đổi chế độ Sáng/Tối">
@@ -179,6 +184,9 @@
               </button>
               <button class="btn btn-outline" style="background: rgba(255,255,255,0.12); color: #fff; border-color: rgba(255,255,255,0.35); padding: 12px 18px; font-size: 0.95rem;" onclick="App.switchTab('tab-purchasing')">
                 <i data-lucide="scale"></i> Phân Hệ Cân Thu Mua Lúa
+              </button>
+              <button class="btn btn-outline" style="background: rgba(255,255,255,0.18); color: #fff; border-color: rgba(255,255,255,0.45); padding: 12px 18px; font-size: 0.95rem;" onclick="App.switchTab('tab-supplies')">
+                <i data-lucide="package"></i> Cấp Phát Vật Tư
               </button>
               <button class="btn btn-outline" style="background: rgba(255,255,255,0.12); color: #fff; border-color: rgba(255,255,255,0.35); padding: 12px 18px; font-size: 0.95rem;" onclick="App.installPWA()">
                 <i data-lucide="smartphone"></i> Cài Đặt Ứng Dụng PWA
@@ -4067,6 +4075,43 @@
       </div>
     </div>
 
+    <!-- MOBILE ALL-MODULES QUICK DRAWER -->
+    <div id="mobile-modules-drawer" class="mobile-modules-drawer" style="display: none;">
+      <div class="mob-drawer-header">
+        <strong>Danh Mục Phân Hệ AgriGIS</strong>
+        <button type="button" class="close-modal-btn" onclick="App.closeMobileModulesMenu()"><i data-lucide="x"></i></button>
+      </div>
+      <div class="mob-drawer-grid">
+        <button type="button" class="mob-drawer-item" data-tab="tab-home" onclick="App.switchTab('tab-home')">
+          <i data-lucide="home"></i><span>Trang Chủ</span>
+        </button>
+        <button type="button" class="mob-drawer-item" data-tab="tab-supplies" onclick="App.switchTab('tab-supplies')">
+          <i data-lucide="package"></i><span>Cấp Phát Vật Tư</span>
+        </button>
+        <button type="button" class="mob-drawer-item" data-tab="tab-services" onclick="App.switchTab('tab-services')">
+          <i data-lucide="calculator"></i><span>Phí & Dịch Vụ</span>
+        </button>
+        <button type="button" class="mob-drawer-item" data-tab="tab-purchasing" onclick="App.switchTab('tab-purchasing')">
+          <i data-lucide="scale"></i><span>Thu Mua Lúa</span>
+        </button>
+        <button type="button" class="mob-drawer-item" data-tab="tab-map" onclick="App.switchTab('tab-map')">
+          <i data-lucide="map"></i><span>Bản Đồ GIS</span>
+        </button>
+        <button type="button" class="mob-drawer-item" data-tab="tab-plots" onclick="App.switchTab('tab-plots')">
+          <i data-lucide="list"></i><span>Sổ Bộ Thửa</span>
+        </button>
+        <button type="button" class="mob-drawer-item" data-tab="tab-farmers" onclick="App.switchTab('tab-farmers')">
+          <i data-lucide="users"></i><span>Hộ Nông Dân</span>
+        </button>
+        <button type="button" class="mob-drawer-item" data-tab="tab-analytics" onclick="App.switchTab('tab-analytics')">
+          <i data-lucide="bar-chart-2"></i><span>Báo Cáo Thống Kê</span>
+        </button>
+        <button type="button" class="mob-drawer-item" data-tab="tab-admin" onclick="App.switchTab('tab-admin')">
+          <i data-lucide="shield-check"></i><span>Quản Trị Hệ Thống</span>
+        </button>
+      </div>
+    </div>
+
     <!-- MOBILE CURVED BOTTOM NAVIGATION (THỨ TỰ: Trang chủ • Hộ dân • Bản đồ • Thu mua • Sổ thửa) -->
     <nav class="app-mobile-nav" id="app-mobile-nav">
       <!-- 1. Trang Chủ -->
@@ -4123,24 +4168,24 @@
   <script src="https://cdn.jsdelivr.net/npm/@turf/turf@6/turf.min.js"></script>
 
   <!-- Embedded Data (Offline & file:// protocol support) -->
-  <script src="data/data_embedded.js?v=3.4.0"></script>
+  <script src="data/data_embedded.js?v=3.4.1"></script>
 
   <!-- Supabase JS SDK (v2) from CDN -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="js/supabase_config.js?v=3.4.0"></script>
+  <script src="js/supabase_config.js?v=3.4.1"></script>
 
   <!-- App JS Modules with Cache Buster -->
-  <script src="js/data.js?v=3.4.0"></script>
-  <script src="js/auth.js?v=3.4.0"></script>
-  <script src="js/sync.js?v=3.4.0"></script>
-  <script src="js/admin.js?v=3.4.0"></script>
-  <script src="js/map.js?v=3.4.0"></script>
-  <script src="js/records.js?v=3.4.0"></script>
-  <script src="js/farmers.js?v=3.4.0"></script>
-  <script src="js/analytics.js?v=3.4.0"></script>
-  <script src="js/services.js?v=3.4.0"></script>
-  <script src="js/supplies.js?v=3.4.0"></script>
-  <script src="js/purchasing.js?v=3.4.0"></script>
-  <script src="js/app.js?v=3.4.0"></script>
+  <script src="js/data.js?v=3.4.1"></script>
+  <script src="js/auth.js?v=3.4.1"></script>
+  <script src="js/sync.js?v=3.4.1"></script>
+  <script src="js/admin.js?v=3.4.1"></script>
+  <script src="js/map.js?v=3.4.1"></script>
+  <script src="js/records.js?v=3.4.1"></script>
+  <script src="js/farmers.js?v=3.4.1"></script>
+  <script src="js/analytics.js?v=3.4.1"></script>
+  <script src="js/services.js?v=3.4.1"></script>
+  <script src="js/supplies.js?v=3.4.1"></script>
+  <script src="js/purchasing.js?v=3.4.1"></script>
+  <script src="js/app.js?v=3.4.1"></script>
 </body>
 </html>

@@ -2733,6 +2733,104 @@ body.dark-mode .supply-zone-chip.selected {
   background: rgba(16, 185, 129, 0.2);
 }
 
+/* Mobile Modules Drawer Button & Sheet */
+.mobile-only-btn {
+  display: none !important;
+}
+
+.mobile-modules-drawer {
+  position: fixed;
+  top: 56px;
+  left: 8px;
+  right: 8px;
+  z-index: 10020;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  border-radius: 16px;
+  padding: 12px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.22);
+}
+
+.mob-drawer-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding-bottom: 8px;
+  margin-bottom: 10px;
+  border-bottom: 1px solid var(--border-color);
+  font-size: 0.92rem;
+  color: var(--text-main);
+}
+
+.mob-drawer-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+}
+
+.mob-drawer-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 11px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-app);
+  color: var(--text-main);
+  font-size: 0.84rem;
+  font-weight: 700;
+  cursor: pointer;
+  text-align: left;
+}
+
+.mob-drawer-item i,
+.mob-drawer-item svg {
+  width: 18px;
+  height: 18px;
+  color: var(--primary);
+  flex-shrink: 0;
+}
+
+.mob-drawer-item.active {
+  background: var(--primary-light);
+  border-color: var(--primary);
+  color: var(--primary-dark);
+}
+
+body.dark-mode .mob-drawer-item.active {
+  background: rgba(16, 185, 129, 0.2);
+  color: #6ee7b7;
+}
+
+@media (max-width: 768px) {
+  .mobile-only-btn {
+    display: inline-flex !important;
+  }
+
+  [style*="grid-template-columns: 2fr 1.2fr"],
+  [style*="grid-template-columns:1fr 1fr"],
+  [style*="grid-template-columns:2fr 1fr"] {
+    grid-template-columns: 1fr !important;
+  }
+
+  #tab-supplies .filter-grid {
+    grid-template-columns: 1fr !important;
+  }
+
+  #tab-supplies .search-input-wrap {
+    grid-column: span 1 !important;
+    min-width: 0 !important;
+  }
+
+  #tab-supplies .page-container {
+    padding-bottom: 92px !important;
+  }
+
+  .supply-campaign-bar {
+    -webkit-overflow-scrolling: touch;
+  }
+}
+
 /* Mobile-First Field Weighing Pad Styles */
 .variety-chip {
   padding: 6px 12px;
