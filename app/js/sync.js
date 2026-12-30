@@ -18,6 +18,8 @@ const AgriSync = {
   isSupabaseSubscribed: false,
   pollTimer: null,
   lastSyncTime: Date.now(),
+  lastSuppliesPushSig: '',
+  suppliesTableMissing: false,
 
   init() {
     this.setupBroadcastChannel();
@@ -66,6 +68,11 @@ const AgriSync = {
       .on('postgres_changes', { event: '*', schema: 'public', table: 'service_payments' }, payload => {
         console.log('⚡ [Supabase Realtime] postgres_changes service_payments:', payload);
         this.handleRemotePaymentChange(payload);
+      })
+      // 3b. Lắng nghe thay đổi bảng Cấp Phát Vật Tư (supply_campaigns)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'supply_campaigns' }, payload => {
+        console.log('⚡ [Supabase Realtime] postgres_changes supply_campaigns:', payload);
+        this.handleRemoteSupplyChange(payload);
       })
       // 4. Lắng nghe Broadcast Message tức thì giữa các thiết bị (< 50ms)
       .on('broadcast', { event: 'agrigis_sync_packet' }, ({ payload }) => {
@@ -251,8 +258,215 @@ const AgriSync = {
         }
       } catch (pErr) {}
 
+      // 3. Kéo & hợp nhất thông minh dữ liệu Cấp Phát Vật Tư (supply_campaigns)
+      await this.pullSupplyCampaigns(isSilent);
+
     } catch (err) {
       console.warn('⚠️ [AgriSync] pullCloudData exception:', err);
+    }
+  },
+
+  isSupplyTableMissingError(error) {
+    if (!error) return false;
+    const msg = String(error.message || '');
+    return error.code === '42P01' || error.code === 'PGRST205' ||
+      /supply_campaigns|schema cache|does not exist/i.test(msg);
+  },
+
+  formatSupplyCampaignForCloud(c) {
+    return {
+      id: String(c.id),
+      name: c.name || 'Đợt cấp phát',
+      season: c.season || '',
+      location: c.location || '',
+      zones: Array.isArray(c.zones) ? c.zones : [],
+      items: Array.isArray(c.items) ? c.items : [],
+      distributions: (c.distributions && typeof c.distributions === 'object') ? c.distributions : {},
+      signer_left: c.signer_left || '',
+      signer_right: c.signer_right || '',
+      created_at: c.created_at || new Date().toISOString(),
+      updated_at: c.updated_at || new Date().toISOString()
+    };
+  },
+
+  getSuppliesSignature(campaigns) {
+    if (!Array.isArray(campaigns)) return '';
+    return JSON.stringify(campaigns.map(c => ({
+      id: c.id,
+      name: c.name,
+      season: c.season,
+      location: c.location,
+      zones: c.zones || [],
+      items: c.items || [],
+      distributions: c.distributions || {},
+      signer_left: c.signer_left || '',
+      signer_right: c.signer_right || '',
+      updated_at: c.updated_at || null
+    })));
+  },
+
+  async pullSupplyCampaigns(isSilent = false) {
+    const client = window.supabaseClient || (window.SupabaseConfig && SupabaseConfig.getClient());
+    if (!client || !this.isOnline || !window.AgriData || !window.AgriData.data) return { ok: false, reason: 'offline' };
+
+    try {
+      const { data: remoteRows, error } = await client
+        .from('supply_campaigns')
+        .select('*');
+
+      if (error) {
+        if (this.isSupplyTableMissingError(error)) {
+          this.suppliesTableMissing = true;
+          if (!isSilent) {
+            console.warn('⚠️ [AgriSync] Bảng "supply_campaigns" chưa được tạo trên Supabase. Giữ nguyên dữ liệu trên máy.');
+          }
+          return { ok: false, reason: 'missing_table', error };
+        }
+        console.warn('⚠️ [AgriSync] Lỗi kéo supply_campaigns từ Supabase:', error.message);
+        return { ok: false, reason: 'error', error };
+      }
+
+      this.suppliesTableMissing = false;
+      window.AgriData.ensureSupplyData();
+      const localList = window.AgriData.data.supply_campaigns || [];
+      const remoteList = Array.isArray(remoteRows) ? remoteRows : [];
+
+      const result = window.AgriData.mergeSupplyCampaigns(localList, remoteList);
+
+      if (result.changedLocal) {
+        window.AgriData.data.supply_campaigns = result.campaigns;
+        window.AgriData.saveCustomRawData();
+        window.AgriData.persist();
+        if (window.AgriSupplies && typeof window.AgriSupplies.render === 'function') {
+          window.AgriSupplies.render();
+        }
+        if (!isSilent) {
+          this.showLiveToast('📦 [Realtime] Đã đồng bộ số liệu cấp phát vật tư từ đám mây!');
+        }
+      }
+
+      if (result.localHasNewerData) {
+        const sig = this.getSuppliesSignature(result.campaigns);
+        if (sig && sig !== this.lastSuppliesPushSig) {
+          await this.pushSuppliesToCloud(result.campaigns, false);
+        }
+      }
+
+      return { ok: true, changedLocal: result.changedLocal, localHasNewerData: result.localHasNewerData, remoteCount: remoteList.length };
+    } catch (err) {
+      console.warn('⚠️ [AgriSync] pullSupplyCampaigns exception:', err);
+      return { ok: false, reason: 'exception', error: err };
+    }
+  },
+
+  async pushSuppliesToCloud(campaigns, isManual = false) {
+    const client = window.supabaseClient || (window.SupabaseConfig && SupabaseConfig.getClient());
+    if (!client || !this.isOnline) {
+      if (isManual) this.showLiveToast('⚠️ Thiết bị đang ngoại tuyến (Offline). Dữ liệu đã lưu an toàn trên máy.');
+      return { ok: false, reason: 'offline' };
+    }
+    const list = Array.isArray(campaigns) ? campaigns : ((window.AgriData && window.AgriData.data && window.AgriData.data.supply_campaigns) || []);
+    if (!list.length) return { ok: true, count: 0 };
+
+    try {
+      const payload = list.map(c => this.formatSupplyCampaignForCloud(c));
+      const { error } = await client
+        .from('supply_campaigns')
+        .upsert(payload, { onConflict: 'id' });
+
+      if (error) {
+        if (this.isSupplyTableMissingError(error)) {
+          this.suppliesTableMissing = true;
+          if (isManual) {
+            this.showLiveToast('⚠️ Chưa tạo bảng supply_campaigns trên Supabase! Hãy chạy SQL tạo bảng trước.');
+          }
+          return { ok: false, reason: 'missing_table', error };
+        }
+        console.warn('⚠️ [AgriSync] Lỗi đẩy supply_campaigns lên Supabase:', error.message);
+        return { ok: false, reason: 'error', error };
+      }
+
+      this.suppliesTableMissing = false;
+      this.lastSuppliesPushSig = this.getSuppliesSignature(list);
+      console.log(`✅ [AgriSync] Đã đẩy ${payload.length} đợt cấp phát vật tư lên Supabase Cloud!`);
+      if (isManual) {
+        const totalReceived = list.reduce((sum, c) => {
+          const dist = (c && c.distributions) || {};
+          return sum + Object.values(dist).filter(d => d && d.status === 'received').length;
+        }, 0);
+        this.showLiveToast(`☁️ Đã đồng bộ thành công (${totalReceived} lô đã phát) lên Supabase!`);
+      }
+      return { ok: true, count: payload.length };
+    } catch (err) {
+      console.warn('⚠️ [AgriSync] pushSuppliesToCloud exception:', err);
+      return { ok: false, reason: 'exception', error: err };
+    }
+  },
+
+  async deleteSupplyCampaignFromCloud(campaignId) {
+    const client = window.supabaseClient || (window.SupabaseConfig && SupabaseConfig.getClient());
+    if (!client || !this.isOnline || !campaignId) return { ok: false, reason: 'offline' };
+    try {
+      const { error } = await client
+        .from('supply_campaigns')
+        .delete()
+        .eq('id', String(campaignId));
+      if (error) {
+        if (this.isSupplyTableMissingError(error)) {
+          this.suppliesTableMissing = true;
+          return { ok: false, reason: 'missing_table', error };
+        }
+        return { ok: false, reason: 'error', error };
+      }
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, reason: 'exception', error: err };
+    }
+  },
+
+  async syncSuppliesNow() {
+    if (!this.isOnline) {
+      this.showLiveToast('⚠️ Thiết bị đang ngoại tuyến (Offline). Dữ liệu vẫn an toàn trên máy.');
+      return;
+    }
+    this.showLiveToast('🔄 Đang đồng bộ số liệu cấp phát vật tư với Supabase...');
+    const pullRes = await this.pullSupplyCampaigns(true);
+    if (!pullRes.ok && pullRes.reason === 'missing_table') {
+      this.showLiveToast('⚠️ Bảng supply_campaigns chưa được tạo trên Supabase. Vui lòng chạy SQL tạo bảng trước.');
+      return;
+    }
+    const pushRes = await this.pushSuppliesToCloud(window.AgriData?.data?.supply_campaigns || [], true);
+    if (!pushRes.ok && pushRes.reason !== 'missing_table') {
+      this.showLiveToast('⚠️ Đồng bộ chưa hoàn tất, dữ liệu đã được giữ nguyên trên máy.');
+    }
+  },
+
+  handleRemoteSupplyChange(payload) {
+    if (!window.AgriData || !window.AgriData.data) return;
+    window.AgriData.ensureSupplyData();
+    const { eventType, new: newRec, old: oldRec } = payload || {};
+
+    if (eventType === 'INSERT' || eventType === 'UPDATE') {
+      if (!newRec || !newRec.id) return;
+      const localList = window.AgriData.data.supply_campaigns || [];
+      const result = window.AgriData.mergeSupplyCampaigns(localList, [newRec]);
+      if (result.changedLocal) {
+        window.AgriData.data.supply_campaigns = result.campaigns;
+        window.AgriData.saveCustomRawData();
+        window.AgriData.persist();
+        if (window.AgriSupplies && typeof window.AgriSupplies.render === 'function') {
+          window.AgriSupplies.render();
+        }
+        this.showLiveToast('📦 [Realtime] Số liệu cấp phát vật tư vừa được cập nhật!');
+      }
+    } else if (eventType === 'DELETE') {
+      if (!oldRec || !oldRec.id) return;
+      window.AgriData.data.supply_campaigns = (window.AgriData.data.supply_campaigns || []).filter(c => c.id !== oldRec.id);
+      window.AgriData.saveCustomRawData();
+      window.AgriData.persist();
+      if (window.AgriSupplies && typeof window.AgriSupplies.render === 'function') {
+        window.AgriSupplies.render();
+      }
     }
   },
 
@@ -514,13 +728,29 @@ const AgriSync = {
       if (window.AgriAnalytics) AgriAnalytics.renderKPIs();
     } else if (packet.type === 'SUPPLIES_UPDATED') {
       const campaigns = packet.payload?.supply_campaigns;
-      if (Array.isArray(campaigns) && window.AgriData && AgriData.data) {
-        AgriData.data.supply_campaigns = campaigns;
-        AgriData.saveCustomRawData();
-        AgriData.persist();
-        if (window.AgriSupplies) AgriSupplies.render();
-        if (!isLocalBroadcast) {
-          this.showLiveToast('📦 [Realtime] Dữ liệu cấp phát vật tư vừa được đồng bộ!');
+      if (Array.isArray(campaigns) && window.AgriData && window.AgriData.data) {
+        window.AgriData.ensureSupplyData();
+        const result = window.AgriData.mergeSupplyCampaigns(window.AgriData.data.supply_campaigns || [], campaigns);
+        if (result.changedLocal) {
+          window.AgriData.data.supply_campaigns = result.campaigns;
+          window.AgriData.saveCustomRawData();
+          window.AgriData.persist();
+          if (window.AgriSupplies && typeof window.AgriSupplies.render === 'function') {
+            window.AgriSupplies.render();
+          }
+          if (!isLocalBroadcast) {
+            this.showLiveToast('📦 [Realtime] Dữ liệu cấp phát vật tư vừa được đồng bộ!');
+          }
+        }
+      }
+    } else if (packet.type === 'SUPPLY_CAMPAIGN_DELETED') {
+      const delId = packet.payload?.id;
+      if (delId && window.AgriData && window.AgriData.data) {
+        window.AgriData.data.supply_campaigns = (window.AgriData.data.supply_campaigns || []).filter(c => c.id !== delId);
+        window.AgriData.saveCustomRawData();
+        window.AgriData.persist();
+        if (window.AgriSupplies && typeof window.AgriSupplies.render === 'function') {
+          window.AgriSupplies.render();
         }
       }
     } else if (packet.type === 'REQUEST_FULL_SYSTEM_STATE') {
@@ -584,12 +814,18 @@ const AgriSync = {
         if (window.AgriAnalytics) AgriAnalytics.renderKPIs();
       }
 
-      // 6. Đồng bộ Đợt cấp phát vật tư
-      if (Array.isArray(supply_campaigns) && window.AgriData && AgriData.data) {
-        AgriData.data.supply_campaigns = supply_campaigns;
-        AgriData.saveCustomRawData();
-        AgriData.persist();
-        if (window.AgriSupplies) AgriSupplies.render();
+      // 6. Hợp nhất an toàn Đợt cấp phát vật tư (KHÔNG ghi đè dữ liệu máy đã chấm!)
+      if (Array.isArray(supply_campaigns) && window.AgriData && window.AgriData.data) {
+        window.AgriData.ensureSupplyData();
+        const mergeRes = window.AgriData.mergeSupplyCampaigns(window.AgriData.data.supply_campaigns || [], supply_campaigns);
+        if (mergeRes.changedLocal) {
+          window.AgriData.data.supply_campaigns = mergeRes.campaigns;
+          window.AgriData.saveCustomRawData();
+          window.AgriData.persist();
+          if (window.AgriSupplies && typeof window.AgriSupplies.render === 'function') {
+            window.AgriSupplies.render();
+          }
+        }
       }
 
       if (changed) {
@@ -696,6 +932,8 @@ const AgriSync = {
 
     const itemsToProcess = [...this.syncQueue];
     const remainingItems = [];
+    let shouldPushLatestSupplies = false;
+    let latestSuppliesItem = null;
 
     for (const item of itemsToProcess) {
       try {
@@ -731,10 +969,35 @@ const AgriSync = {
           } else {
             console.log('✅ [AgriSync] Đã đẩy phiên cân lên Supabase Cloud:', s.id);
           }
+        } else if (item.type === 'SUPPLIES_UPDATED') {
+          shouldPushLatestSupplies = true;
+          latestSuppliesItem = item;
+        } else if (item.type === 'SUPPLY_CAMPAIGN_DELETED') {
+          const delId = item.payload?.id;
+          if (delId) {
+            const delRes = await this.deleteSupplyCampaignFromCloud(delId);
+            if (!delRes.ok && delRes.reason !== 'missing_table') {
+              const msg = String(delRes.error?.message || '');
+              if (delRes.reason === 'offline' || msg.includes('fetch')) {
+                remainingItems.push(item);
+              }
+            }
+          }
         }
       } catch (err) {
         console.warn('⚠️ [AgriSync] Ngoại lệ khi sync item:', err);
         remainingItems.push(item);
+      }
+    }
+
+    if (shouldPushLatestSupplies) {
+      const currentCampaigns = (window.AgriData && window.AgriData.data && window.AgriData.data.supply_campaigns) || (latestSuppliesItem?.payload?.supply_campaigns) || [];
+      const pushRes = await this.pushSuppliesToCloud(currentCampaigns, false);
+      if (!pushRes.ok && pushRes.reason !== 'missing_table') {
+        const msg = String(pushRes.error?.message || '');
+        if (pushRes.reason === 'offline' || msg.includes('fetch') || msg.includes('Failed to fetch')) {
+          remainingItems.push(latestSuppliesItem);
+        }
       }
     }
 

@@ -641,13 +641,165 @@ const AgriData = {
     }
   },
 
-  broadcastSuppliesUpdated() {
-    if (window.AgriSync && typeof AgriSync.broadcastEvent === 'function') {
-      AgriSync.broadcastEvent('SUPPLIES_UPDATED', {
-        supply_campaigns: this.data.supply_campaigns,
+  broadcastSuppliesUpdated(customCampaigns = null) {
+    if (window.AgriSync && typeof window.AgriSync.broadcastEvent === 'function') {
+      window.AgriSync.broadcastEvent('SUPPLIES_UPDATED', {
+        supply_campaigns: customCampaigns || this.data.supply_campaigns,
         timestamp: Date.now()
       });
     }
+  },
+
+  // Safely merge local & remote supply campaigns without ever losing distribution records
+  mergeSupplyCampaigns(localList, remoteList) {
+    const localArr = Array.isArray(localList) ? localList : [];
+    const remoteArr = Array.isArray(remoteList) ? remoteList : [];
+    const getTime = (obj) => {
+      if (!obj) return 0;
+      const t = Date.parse(obj.updated_at || obj.received_at || obj.created_at || '');
+      return isFinite(t) ? t : 0;
+    };
+    const getDistTime = (d) => {
+      if (!d || typeof d !== 'object') return 0;
+      const t = Date.parse(d.updated_at || d.received_at || '');
+      return isFinite(t) ? t : 0;
+    };
+    const getDefaultRows = (id) => {
+      if (id === 'camp_baotieu_antrach' && typeof this.getExactBaoTieuRows === 'function') {
+        return this.getExactBaoTieuRows();
+      }
+      if (id === 'camp_hg383_dx2627' && typeof this.getExactHG383Rows === 'function') {
+        return this.getExactHG383Rows();
+      }
+      return undefined;
+    };
+    const distEqual = (a, b) => {
+      if (!a && !b) return true;
+      if (!a || !b) return false;
+      return (a.status || 'pending') === (b.status || 'pending') &&
+        (a.received_at || null) === (b.received_at || null) &&
+        (a.updated_at || null) === (b.updated_at || null) &&
+        (a.receiver_name || '') === (b.receiver_name || '') &&
+        (a.officer_name || '') === (b.officer_name || '') &&
+        (a.note || '') === (b.note || '');
+    };
+    const pickWinningDist = (localD, remoteD) => {
+      if (localD && !remoteD) return { val: { ...localD }, winner: 'local' };
+      if (!localD && remoteD) return { val: { ...remoteD }, winner: 'remote' };
+      const tl = getDistTime(localD);
+      const tr = getDistTime(remoteD);
+      if (tr > tl) return { val: { ...remoteD }, winner: 'remote' };
+      if (tl > tr) return { val: { ...localD }, winner: 'local' };
+      // Same timestamp: prefer 'received' so recorded distributions are never lost
+      if (localD.status === 'received' && remoteD.status !== 'received') return { val: { ...localD }, winner: 'local' };
+      if (remoteD.status === 'received' && localD.status !== 'received') return { val: { ...remoteD }, winner: 'remote' };
+      return { val: { ...localD }, winner: 'equal' };
+    };
+
+    const localMap = new Map(localArr.map(c => [c.id, c]));
+    const remoteMap = new Map(remoteArr.map(c => [c.id, c]));
+    const orderedIds = [];
+    localArr.forEach(c => { if (c && c.id && !orderedIds.includes(c.id)) orderedIds.push(c.id); });
+    remoteArr.forEach(c => { if (c && c.id && !orderedIds.includes(c.id)) orderedIds.push(c.id); });
+
+    let changedLocal = false;
+    let localHasNewerData = false;
+    const merged = [];
+
+    orderedIds.forEach(id => {
+      const l = localMap.get(id);
+      const r = remoteMap.get(id);
+
+      if (l && !r) {
+        const copy = JSON.parse(JSON.stringify(l));
+        if (!Array.isArray(copy.rows)) {
+          const defRows = getDefaultRows(id);
+          if (defRows) copy.rows = defRows;
+        }
+        merged.push(copy);
+        localHasNewerData = true;
+        return;
+      }
+
+      if (!l && r) {
+        const copy = JSON.parse(JSON.stringify(r));
+        if (!Array.isArray(copy.rows)) {
+          const defRows = getDefaultRows(id);
+          if (defRows) copy.rows = defRows;
+        }
+        if (!copy.distributions || typeof copy.distributions !== 'object') copy.distributions = {};
+        merged.push(copy);
+        changedLocal = true;
+        return;
+      }
+
+      // Both exist -> smart merge metadata/items and per-plot distributions
+      const tlCamp = getTime(l);
+      const trCamp = getTime(r);
+      const metaFromRemote = trCamp > tlCamp;
+      const baseMeta = metaFromRemote ? r : l;
+
+      const metaChangedLocal = metaFromRemote && (
+        l.name !== r.name ||
+        l.season !== r.season ||
+        l.location !== r.location ||
+        l.signer_left !== r.signer_left ||
+        l.signer_right !== r.signer_right ||
+        JSON.stringify(l.zones || []) !== JSON.stringify(r.zones || []) ||
+        JSON.stringify(l.items || []) !== JSON.stringify(r.items || [])
+      );
+      if (metaChangedLocal) changedLocal = true;
+
+      if (tlCamp > trCamp) {
+        localHasNewerData = true;
+      }
+
+      // Merge distributions per plot key
+      const lDist = (l.distributions && typeof l.distributions === 'object') ? l.distributions : {};
+      const rDist = (r.distributions && typeof r.distributions === 'object') ? r.distributions : {};
+      const allKeys = new Set([...Object.keys(lDist), ...Object.keys(rDist)]);
+      const mergedDist = {};
+
+      allKeys.forEach(k => {
+        const ld = lDist[k];
+        const rd = rDist[k];
+        const res = pickWinningDist(ld, rd);
+        mergedDist[k] = res.val;
+        if (res.winner === 'remote' && !distEqual(ld, rd)) {
+          changedLocal = true;
+        } else if (res.winner === 'local' && !distEqual(ld, rd)) {
+          localHasNewerData = true;
+        }
+      });
+
+      const mergedRows = Array.isArray(l.rows) && l.rows.length > 0
+        ? l.rows
+        : (Array.isArray(r.rows) && r.rows.length > 0 ? r.rows : getDefaultRows(id));
+
+      const bestUpdated = (trCamp >= tlCamp ? (r.updated_at || l.updated_at) : (l.updated_at || r.updated_at)) || null;
+      const out = {
+        id: id,
+        name: baseMeta.name || l.name || r.name || 'Đợt cấp phát',
+        season: baseMeta.season || l.season || r.season || '',
+        location: baseMeta.location || l.location || r.location || '',
+        zones: Array.isArray(baseMeta.zones) ? [...baseMeta.zones] : (Array.isArray(l.zones) ? [...l.zones] : []),
+        signer_left: baseMeta.signer_left || l.signer_left || r.signer_left || '',
+        signer_right: baseMeta.signer_right || l.signer_right || r.signer_right || '',
+        items: Array.isArray(baseMeta.items) ? JSON.parse(JSON.stringify(baseMeta.items)) : (Array.isArray(l.items) ? JSON.parse(JSON.stringify(l.items)) : []),
+        distributions: mergedDist,
+        created_at: l.created_at || r.created_at || new Date().toISOString()
+      };
+      if (bestUpdated) out.updated_at = bestUpdated;
+      if (Array.isArray(mergedRows) && mergedRows.length > 0) out.rows = mergedRows;
+
+      merged.push(out);
+    });
+
+    return {
+      campaigns: merged,
+      changedLocal: changedLocal,
+      localHasNewerData: localHasNewerData
+    };
   },
 
   getSupplyCampaigns() {
@@ -663,6 +815,7 @@ const AgriData = {
   addSupplyCampaign(campaignObj) {
     this.ensureSupplyData();
     const id = campaignObj.id || ('camp_' + Date.now().toString(36) + '_' + Math.random().toString(36).substr(2, 4));
+    const nowIso = new Date().toISOString();
     const newCampaign = {
       id: id,
       name: (campaignObj.name || 'Đợt cấp phát mới').trim(),
@@ -673,7 +826,8 @@ const AgriData = {
       signer_right: (campaignObj.signer_right || 'ĐẠI DIỆN HTX HÒA TIẾN 2').trim(),
       items: Array.isArray(campaignObj.items) ? campaignObj.items : [],
       distributions: campaignObj.distributions && typeof campaignObj.distributions === 'object' ? campaignObj.distributions : {},
-      created_at: new Date().toISOString()
+      created_at: nowIso,
+      updated_at: nowIso
     };
     this.data.supply_campaigns.unshift(newCampaign);
     this.persist();
@@ -695,7 +849,8 @@ const AgriData = {
       location: updatedObj.location !== undefined ? updatedObj.location.trim() : existing.location,
       signer_left: updatedObj.signer_left !== undefined ? updatedObj.signer_left.trim() : existing.signer_left,
       signer_right: updatedObj.signer_right !== undefined ? updatedObj.signer_right.trim() : existing.signer_right,
-      zones: Array.isArray(updatedObj.zones) ? updatedObj.zones : existing.zones
+      zones: Array.isArray(updatedObj.zones) ? updatedObj.zones : existing.zones,
+      updated_at: new Date().toISOString()
     };
     this.persist();
     this.broadcastSuppliesUpdated();
@@ -708,7 +863,12 @@ const AgriData = {
     this.data.supply_campaigns = this.data.supply_campaigns.filter(c => c.id !== id);
     if (this.data.supply_campaigns.length !== initialLen) {
       this.persist();
-      this.broadcastSuppliesUpdated();
+      if (window.AgriSync && typeof window.AgriSync.broadcastEvent === 'function') {
+        window.AgriSync.broadcastEvent('SUPPLY_CAMPAIGN_DELETED', {
+          id: id,
+          timestamp: Date.now()
+        });
+      }
       return true;
     }
     return false;
@@ -717,6 +877,7 @@ const AgriData = {
   duplicateSupplyCampaign(id) {
     const src = this.getSupplyCampaign(id);
     if (!src) return null;
+    const nowIso = new Date().toISOString();
     const copy = JSON.parse(JSON.stringify(src));
     copy.id = 'camp_' + Date.now().toString(36) + '_' + Math.random().toString(36).substr(2, 4);
     copy.name = `${src.name} (Bản sao)`;
@@ -726,7 +887,8 @@ const AgriData = {
       actual_issued: null
     }));
     copy.distributions = {};
-    copy.created_at = new Date().toISOString();
+    copy.created_at = nowIso;
+    copy.updated_at = nowIso;
     this.data.supply_campaigns.unshift(copy);
     this.persist();
     this.broadcastSuppliesUpdated();
@@ -749,6 +911,7 @@ const AgriData = {
     };
     if (isNaN(newItem.actual_issued)) newItem.actual_issued = null;
     camp.items.push(newItem);
+    camp.updated_at = new Date().toISOString();
     this.persist();
     this.broadcastSuppliesUpdated();
     return newItem;
@@ -781,6 +944,7 @@ const AgriData = {
       actual_issued: actualVal,
       is_active: updatedObj.is_active !== undefined ? Boolean(updatedObj.is_active) : existing.is_active
     };
+    camp.updated_at = new Date().toISOString();
     this.persist();
     this.broadcastSuppliesUpdated();
     return camp.items[idx];
@@ -792,6 +956,7 @@ const AgriData = {
     const initialLen = camp.items.length;
     camp.items = camp.items.filter(it => it.id !== itemId);
     if (camp.items.length !== initialLen) {
+      camp.updated_at = new Date().toISOString();
       this.persist();
       this.broadcastSuppliesUpdated();
       return true;
@@ -805,6 +970,7 @@ const AgriData = {
     const item = camp.items.find(it => it.id === itemId);
     if (!item) return null;
     item.is_active = !item.is_active;
+    camp.updated_at = new Date().toISOString();
     this.persist();
     this.broadcastSuppliesUpdated();
     return item.is_active;
@@ -830,6 +996,7 @@ const AgriData = {
         camp.distributions[key] = {
           status: 'received',
           received_at: meta.received_at || nowIso,
+          updated_at: nowIso,
           receiver_name: meta.receiver_name || '',
           officer_name: meta.officer_name || '',
           note: meta.note || ''
@@ -838,12 +1005,14 @@ const AgriData = {
         camp.distributions[key] = {
           status: 'pending',
           received_at: null,
+          updated_at: nowIso,
           receiver_name: '',
           officer_name: meta.officer_name || '',
           note: meta.note || ''
         };
       }
     });
+    camp.updated_at = nowIso;
     this.persist();
     this.broadcastSuppliesUpdated();
     return true;

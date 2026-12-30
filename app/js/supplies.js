@@ -248,6 +248,14 @@ const AgriSupplies = {
     if (btn) btn.classList.toggle('active', this.toolsExpanded);
   },
 
+  forceSyncNow() {
+    if (window.AgriSync && typeof window.AgriSync.syncSuppliesNow === 'function') {
+      window.AgriSync.syncSuppliesNow();
+    } else {
+      alert('Hệ thống đồng bộ chưa sẵn sàng, vui lòng thử lại sau vài giây.');
+    }
+  },
+
   toggleConfigSection() {
     this.configExpanded = !this.configExpanded;
     this.syncCollapsibleUI();
