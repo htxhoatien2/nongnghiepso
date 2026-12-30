@@ -3056,44 +3056,220 @@ body.dark-mode .supply-quick-chip.done {
   color: var(--primary);
 }
 
+/* Redesigned Supply Header, Tools Drawer, Progress Bar & Accordions */
+.supply-top-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.supply-mobile-tools-btn {
+  display: none;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.supply-mobile-tools-btn.active {
+  background: var(--primary-light);
+  border-color: var(--primary);
+  color: var(--primary-dark);
+}
+
+.supply-tools-drawer {
+  margin-bottom: 10px;
+}
+
+.supply-tools-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.supply-model-section {
+  margin-top: 4px;
+}
+
+.supply-pill-pct {
+  margin-left: auto;
+  font-weight: 800;
+  color: var(--primary);
+}
+
+.supply-pill-progress {
+  height: 3px;
+  width: 100%;
+  background: rgba(100, 116, 139, 0.2);
+  border-radius: 99px;
+  overflow: hidden;
+  margin-top: 6px;
+}
+
+.supply-pill-progress > span {
+  display: block;
+  height: 100%;
+  background: var(--primary);
+  border-radius: 99px;
+  transition: width 0.25s ease;
+}
+
+.supply-kpi-ribbon {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.supply-accordion-card {
+  margin-top: 8px;
+  background: var(--bg-app);
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.supply-accordion-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 10px 12px;
+  cursor: pointer;
+  font-size: 0.9rem;
+  color: var(--text-main);
+  user-select: none;
+}
+
+.supply-accordion-chev {
+  font-size: 1rem;
+  font-weight: 900;
+  color: var(--text-muted);
+  padding: 0 4px;
+}
+
+.supply-accordion-body {
+  padding: 0 12px 12px;
+}
+
+.supply-detail-actions-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+  align-items: center;
+}
+
+.supply-btn-primary {
+  font-weight: 800;
+  min-height: 40px;
+}
+
+.supply-btn-secondary-row {
+  display: flex;
+  gap: 6px;
+}
+
+.supply-qty-tile-total {
+  background: var(--primary-light);
+  border-color: rgba(5, 150, 105, 0.35);
+}
+
+.supply-lookup-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 8px;
+}
+
 @media (max-width: 768px) {
-  #tab-supplies .page-desc {
+  #tab-supplies .page-desc,
+  #tab-supplies .supply-active-banner {
     display: none !important;
   }
 
-  #tab-supplies .page-header-card {
+  #tab-supplies .page-container {
+    padding: 8px !important;
+    padding-bottom: 84px !important;
+  }
+
+  #tab-supplies .supply-main-card {
     padding: 10px !important;
+    border-radius: 12px !important;
   }
 
-  #tab-supplies .header-action-btns {
-    gap: 6px !important;
+  #tab-supplies .page-title {
+    font-size: 1.12rem !important;
   }
 
-  #tab-supplies .header-action-btns .btn {
+  .supply-mobile-tools-btn {
+    display: inline-flex !important;
     padding: 6px 10px !important;
     font-size: 0.78rem !important;
   }
 
+  .supply-tools-drawer {
+    display: none;
+    background: var(--bg-app);
+    border: 1px solid var(--border-color);
+    border-radius: 10px;
+    padding: 8px;
+  }
+
+  .supply-tools-drawer.open {
+    display: block;
+  }
+
+  .supply-tools-grid {
+    display: grid !important;
+    grid-template-columns: repeat(2, 1fr) !important;
+    gap: 6px !important;
+  }
+
+  .supply-tools-grid .btn {
+    width: 100%;
+    justify-content: center;
+    font-size: 0.78rem !important;
+    padding: 7px 6px !important;
+  }
+
   .supply-campaign-bar {
     display: grid !important;
-    grid-template-columns: 1fr !important;
+    grid-template-columns: repeat(2, 1fr) !important;
     gap: 8px !important;
-    overflow-x: visible !important;
+    padding-bottom: 0 !important;
+    overflow: visible !important;
   }
 
   .supply-campaign-pill {
     min-width: 0 !important;
     max-width: none !important;
     width: 100% !important;
-    padding: 10px 12px !important;
+    padding: 9px 10px !important;
+    border-radius: 10px !important;
   }
 
-  #supply-campaign-select {
-    font-size: 16px !important;
+  .supply-pill-title {
+    font-size: 0.82rem !important;
+    margin-bottom: 2px !important;
+  }
+
+  .supply-pill-meta {
+    font-size: 0.68rem !important;
+    gap: 4px !important;
+  }
+
+  .supply-farmer-lookup-card {
+    margin-top: 10px !important;
+    padding: 10px !important;
+    border-width: 1.5px !important;
+    border-radius: 12px !important;
   }
 
   .supply-lookup-controls {
     grid-template-columns: 1fr !important;
+    gap: 8px !important;
   }
 
   #supply-farmer-quick-input,
@@ -3102,10 +3278,75 @@ body.dark-mode .supply-quick-chip.done {
   #supplies-zone-filter,
   #supplies-status-filter {
     font-size: 16px !important;
+    min-height: 40px;
+  }
+
+  .supply-quick-chips {
+    flex-wrap: nowrap !important;
+    overflow-x: auto !important;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    padding-bottom: 2px;
+  }
+
+  .supply-quick-chips::-webkit-scrollbar {
+    display: none;
+  }
+
+  .supply-quick-chip {
+    flex: 0 0 auto;
+    white-space: nowrap;
+  }
+
+  .supply-detail-inner {
+    padding: 10px !important;
+  }
+
+  .supply-detail-name {
+    font-size: 1.12rem !important;
+  }
+
+  .supply-detail-actions-bar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .supply-btn-primary {
+    width: 100%;
+    justify-content: center;
+    min-height: 42px;
+    font-size: 0.92rem !important;
+  }
+
+  .supply-btn-secondary-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+  }
+
+  .supply-btn-secondary-row .btn {
+    justify-content: center;
   }
 
   .supply-qty-grid {
-    grid-template-columns: repeat(2, 1fr) !important;
+    grid-template-columns: repeat(3, 1fr) !important;
+    gap: 6px !important;
+  }
+
+  .supply-qty-tile {
+    padding: 8px 6px !important;
+  }
+
+  .supply-qty-name {
+    font-size: 0.7rem !important;
+  }
+
+  .supply-qty-val {
+    font-size: 1.15rem !important;
+  }
+
+  .supply-qty-sub {
+    font-size: 0.64rem !important;
   }
 
   .supply-lot-cards {
@@ -3116,13 +3357,9 @@ body.dark-mode .supply-quick-chip.done {
     display: none !important;
   }
 
-  .supply-detail-actions {
-    width: 100%;
-  }
-
-  .supply-detail-actions .btn {
-    flex: 1 1 auto;
-    justify-content: center;
+  .supply-kpi-ribbon {
+    grid-template-columns: repeat(2, 1fr) !important;
+    gap: 6px !important;
   }
 }
 

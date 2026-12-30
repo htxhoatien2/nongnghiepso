@@ -49,7 +49,7 @@
     if ('caches' in window) {
       caches.keys().then(function(names) {
         for (var name of names) {
-          if (name !== 'agrigis-pwa-v3.4.5') {
+          if (name !== 'agrigis-pwa-v3.4.6') {
             caches.delete(name);
           }
         }
@@ -58,7 +58,7 @@
   </script>
 
   <!-- Custom CSS with Cache Buster -->
-  <link rel="stylesheet" href="css/style.css?v=3.4.5">
+  <link rel="stylesheet" href="css/style.css?v=3.4.6">
 </head>
 <body class="light-mode">
   <div id="app" class="app-container">
@@ -1274,47 +1274,47 @@
       <!-- TAB 5B: CẤP PHÁT VẬT TƯ NÔNG NGHIỆP (SUPPLY DISTRIBUTION) -->
       <section id="tab-supplies" class="tab-pane" style="display: none;">
         <div class="page-container">
-          <div class="page-header-card">
-            <div class="page-title-row">
+          <div class="page-header-card supply-main-card">
+            <!-- 1. Compact Header + Mobile Tools Toggle -->
+            <div class="supply-top-header">
               <div>
-                <h2 class="page-title">Cấp Phát Vật Tư Nông Nghiệp</h2>
+                <h2 class="page-title">Cấp Phát Vật Tư</h2>
                 <p class="page-desc">Quản lý đợt cấp giống & phân bón theo xứ đồng, tính định mức theo sào Trung Bộ (500 m²), đối chiếu thực xuất kho và in bảng ký nhận</p>
               </div>
-              <div class="header-action-btns" style="display: flex; gap: 8px; flex-wrap: wrap;">
-                <button class="btn btn-emerald" id="btn-add-supply-campaign" onclick="AgriSupplies.openCampaignModal()">
-                  <i data-lucide="folder-plus"></i> <span>Tạo Đợt Mới</span>
+              <button type="button" class="btn btn-outline btn-sm supply-mobile-tools-btn" id="btn-supply-mobile-tools" onclick="AgriSupplies.toggleMobileTools()">
+                ⚙️ Công cụ & In
+              </button>
+            </div>
+
+            <!-- Collapsible Tools Drawer (Always visible on desktop, toggleable on mobile) -->
+            <div id="supply-tools-drawer" class="supply-tools-drawer">
+              <div class="supply-tools-grid">
+                <button class="btn btn-emerald btn-sm" id="btn-add-supply-campaign" onclick="AgriSupplies.openCampaignModal()">
+                  + Tạo Đợt
                 </button>
-                <button class="btn btn-outline" id="btn-add-supply-item" onclick="AgriSupplies.openItemModal()">
-                  <i data-lucide="plus-circle"></i> <span>Thêm Vật Tư</span>
+                <button class="btn btn-outline btn-sm" id="btn-add-supply-item" onclick="AgriSupplies.openItemModal()">
+                  + Vật Tư
                 </button>
-                <button class="btn btn-outline" onclick="AgriSupplies.printDistributionList()">
-                  <i data-lucide="printer"></i> <span>In Bảng Ký Nhận A4</span>
+                <button class="btn btn-outline btn-sm" onclick="AgriSupplies.printDistributionList()">
+                  🖨 In A4
                 </button>
-                <button class="btn btn-outline" onclick="AgriSupplies.exportToExcel()">
-                  <i data-lucide="file-spreadsheet"></i> <span>Xuất Excel / CSV</span>
+                <button class="btn btn-outline btn-sm" onclick="AgriSupplies.exportToExcel()">
+                  📊 Xuất Excel
+                </button>
+                <button class="btn btn-outline btn-sm" id="btn-edit-supply-campaign" onclick="AgriSupplies.openEditActiveCampaign()">
+                  ✎ Sửa Đợt
+                </button>
+                <button class="btn btn-outline btn-sm" id="btn-duplicate-supply-campaign" onclick="AgriSupplies.duplicateActiveCampaign()">
+                  ⧉ Nhân Bản
+                </button>
+                <button class="btn btn-outline btn-sm" id="btn-delete-supply-campaign" style="color:#ef4444;" onclick="AgriSupplies.deleteActiveCampaign()">
+                  🗑 Xóa Đợt
                 </button>
               </div>
             </div>
 
-            <!-- Campaign Selector Bar (Dropdown + Cards for 1-tap switching on mobile) -->
-            <div style="margin-top: 10px;">
-              <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:6px;">
-                <span style="font-size:0.8rem; font-weight:800; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.03em;">
-                  Chọn Mô Hình / Đợt Cấp Phát
-                </span>
-                <div style="display:flex; gap:6px; flex-wrap:wrap;">
-                  <button class="btn btn-outline btn-sm" id="btn-edit-supply-campaign" onclick="AgriSupplies.openEditActiveCampaign()">
-                    Sửa Đợt
-                  </button>
-                  <button class="btn btn-outline btn-sm" id="btn-duplicate-supply-campaign" onclick="AgriSupplies.duplicateActiveCampaign()">
-                    Nhân Bản
-                  </button>
-                  <button class="btn btn-outline btn-sm" id="btn-delete-supply-campaign" style="color:#ef4444;" onclick="AgriSupplies.deleteActiveCampaign()">
-                    Xóa
-                  </button>
-                </div>
-              </div>
-              <select id="supply-campaign-select" class="form-input" style="width:100%; font-weight:800; min-height:42px; margin-bottom:8px;" onchange="AgriSupplies.selectCampaign(this.value)"></select>
+            <!-- 2. Clean 2-Column Model Switcher (1 row on mobile!) -->
+            <div class="supply-model-section">
               <div id="supply-campaign-bar" class="supply-campaign-bar"></div>
               <div id="supply-active-campaign-banner" class="supply-active-banner">
                 <strong id="supply-active-campaign-title">-</strong>
@@ -1322,20 +1322,16 @@
               </div>
             </div>
 
-            <!-- CORE WORKFLOW: FARMER LOOKUP & DISTRIBUTION PANEL -->
+            <!-- 3. CORE WORKFLOW: FARMER LOOKUP & DISTRIBUTION PANEL -->
             <div id="supply-farmer-lookup-section" class="supply-farmer-lookup-card">
               <div class="supply-lookup-header">
-                <div>
-                  <h3 style="font-size:1rem; font-weight:800; margin:0; display:flex; align-items:center; gap:6px; color:var(--text-main);">
-                    <i data-lucide="user-search" class="text-primary"></i> Tra Cứu & Cấp Phát Theo Hộ Sản Xuất
-                  </h3>
-                  <span style="font-size:0.78rem; color:var(--text-muted);">Chọn tên hộ sản xuất để xem ngay các lô, diện tích và từng loại giống / phân bón được nhận</span>
-                </div>
+                <strong style="font-size:0.95rem; color:var(--text-main);">👤 Tra Cứu & Phát Theo Hộ</strong>
+                <span style="font-size:0.76rem; color:var(--text-muted);">Chọn hộ → xem lô, diện tích & phân</span>
               </div>
               <div class="supply-lookup-controls">
-                <div class="search-input-wrap" style="flex:1; min-width:200px;">
+                <div class="search-input-wrap" style="flex:1; min-width:0;">
                   <i data-lucide="search"></i>
-                  <input type="text" id="supply-farmer-quick-input" placeholder="Gõ nhanh tên hộ (VD: Phạm Xong, Đặng Dốn...)" oninput="AgriSupplies.onFarmerQuickSearch(this.value)">
+                  <input type="text" id="supply-farmer-quick-input" placeholder="Gõ tên hộ (VD: Phạm Xong...)" oninput="AgriSupplies.onFarmerQuickSearch(this.value)">
                 </div>
                 <select id="supply-farmer-select" class="form-input supply-farmer-select" onchange="AgriSupplies.selectFarmer(this.value)">
                   <option value="">-- Chọn tên hộ sản xuất --</option>
@@ -1345,55 +1341,53 @@
               <div id="supply-farmer-detail-card" class="supply-farmer-detail-card"></div>
             </div>
 
-            <!-- Supply Items & Rates Grid (Collapsible) -->
-            <div class="service-config-card" style="background: var(--bg-app); border: 1px solid var(--border-color); border-radius: var(--radius-lg); padding: 14px; margin-top: 12px;">
-              <div style="display:flex; justify-content:space-between; align-items:center; cursor:pointer; gap:8px;" onclick="AgriSupplies.toggleConfigSection()">
-                <h3 class="config-title" style="font-size:0.95rem; font-weight:800; display:flex; align-items:center; gap:6px; margin:0;">
-                  📦 Danh Mục Vật Tư & Định Mức / Sào (500 m²)
-                </h3>
-                <button type="button" class="btn btn-outline btn-sm" style="padding:3px 10px; font-weight:800;" id="supply-items-chevron">▾</button>
+            <!-- 4. Compact KPI Ribbon (2x2 on mobile) -->
+            <div class="farmers-kpi-ribbon supply-kpi-ribbon">
+              <div class="kpi-mini-card">
+                <span class="kpi-mini-lbl">Quy mô</span>
+                <span id="supply-kpi-count" class="kpi-mini-val text-blue">0 lô / 0 hộ</span>
               </div>
-              <div id="supply-items-body" style="margin-top:10px;">
+              <div class="kpi-mini-card">
+                <span class="kpi-mini-lbl">Diện tích</span>
+                <span id="supply-kpi-area" class="kpi-mini-val text-primary">0 m²</span>
+              </div>
+              <div class="kpi-mini-card">
+                <span class="kpi-mini-lbl">Định mức</span>
+                <span id="supply-kpi-money" class="kpi-mini-val text-emerald">0 đ</span>
+              </div>
+              <div class="kpi-mini-card">
+                <span class="kpi-mini-lbl">Đã phát</span>
+                <span id="supply-kpi-progress" class="kpi-mini-val text-amber">0%</span>
+              </div>
+            </div>
+
+            <!-- 5. Accordion: Supply Items & Rates -->
+            <div class="supply-accordion-card">
+              <div class="supply-accordion-head" onclick="AgriSupplies.toggleConfigSection()">
+                <strong>📦 Định Mức Vật Tư / Sào (500 m²)</strong>
+                <span class="supply-accordion-chev" id="supply-items-chevron">▾</span>
+              </div>
+              <div id="supply-items-body" class="supply-accordion-body">
                 <div style="font-size:0.78rem; color:var(--text-muted); margin-bottom:8px;">Công thức: SL = (Định mức / 500) × Diện tích (m²)</div>
                 <div id="supply-items-grid" class="service-items-grid"></div>
               </div>
             </div>
 
-            <!-- Warehouse Reconciliation Table (Collapsible) -->
-            <div class="service-config-card" style="background: var(--bg-app); border: 1px solid var(--border-color); border-radius: var(--radius-lg); padding: 14px; margin-top: 12px;">
-              <div style="display:flex; justify-content:space-between; align-items:center; cursor:pointer; gap:8px;" onclick="AgriSupplies.toggleReconcileSection()">
-                <h3 style="font-size:0.95rem; font-weight:800; display:flex; align-items:center; gap:6px; margin:0;">
-                  📊 Đối Chiếu Thực Xuất Kho & Kinh Phí Toàn Đợt
-                </h3>
-                <button type="button" class="btn btn-outline btn-sm" style="padding:3px 10px; font-weight:800;" id="supply-reconcile-chevron">▾</button>
+            <!-- 6. Accordion: Warehouse Reconciliation -->
+            <div class="supply-accordion-card">
+              <div class="supply-accordion-head" onclick="AgriSupplies.toggleReconcileSection()">
+                <strong>📊 Đối Chiếu Thực Xuất Kho</strong>
+                <span class="supply-accordion-chev" id="supply-reconcile-chevron">▾</span>
               </div>
-              <div id="supply-reconcile-body" style="margin-top:8px;"></div>
+              <div id="supply-reconcile-body" class="supply-accordion-body"></div>
             </div>
 
-            <!-- Live KPI Ribbon -->
-            <div class="farmers-kpi-ribbon" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px; margin-top: 12px;">
-              <div class="kpi-mini-card">
-                <span class="kpi-mini-lbl">Quy mô thửa / hộ trong lọc</span>
-                <span id="supply-kpi-count" class="kpi-mini-val text-blue">0 thửa / 0 hộ</span>
+            <!-- 7. Accordion Header: Full Distribution List -->
+            <div class="supply-accordion-card" style="margin-bottom:0;">
+              <div class="supply-accordion-head" onclick="AgriSupplies.toggleListSection()">
+                <strong>📋 Danh Sách Tổng Hợp Toàn Đợt</strong>
+                <span class="supply-accordion-chev" id="supply-list-chevron">▾</span>
               </div>
-              <div class="kpi-mini-card">
-                <span class="kpi-mini-lbl">Tổng diện tích cấp phát</span>
-                <span id="supply-kpi-area" class="kpi-mini-val text-primary">0 m² (0 sào)</span>
-              </div>
-              <div class="kpi-mini-card">
-                <span class="kpi-mini-lbl">Tổng giá trị định mức</span>
-                <span id="supply-kpi-money" class="kpi-mini-val text-emerald">0 đ</span>
-              </div>
-              <div class="kpi-mini-card">
-                <span class="kpi-mini-lbl">Tiến độ ký nhận vật tư</span>
-                <span id="supply-kpi-progress" class="kpi-mini-val text-amber">0 / 0 thửa (0%)</span>
-              </div>
-            </div>
-
-            <!-- Collapsible Full List Header -->
-            <div style="display:flex; justify-content:space-between; align-items:center; cursor:pointer; margin-top:12px; padding:10px 12px; background:var(--bg-app); border:1px solid var(--border-color); border-radius:10px;" onclick="AgriSupplies.toggleListSection()">
-              <strong style="font-size:0.92rem; color:var(--text-main);">📋 Danh Sách Tổng Hợp Toàn Đợt</strong>
-              <button type="button" class="btn btn-outline btn-sm" style="padding:3px 10px; font-weight:800;" id="supply-list-chevron">▾</button>
             </div>
           </div>
 
@@ -4201,24 +4195,24 @@
   <script src="https://cdn.jsdelivr.net/npm/@turf/turf@6/turf.min.js"></script>
 
   <!-- Embedded Data (Offline & file:// protocol support) -->
-  <script src="data/data_embedded.js?v=3.4.5"></script>
+  <script src="data/data_embedded.js?v=3.4.6"></script>
 
   <!-- Supabase JS SDK (v2) from CDN -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="js/supabase_config.js?v=3.4.5"></script>
+  <script src="js/supabase_config.js?v=3.4.6"></script>
 
   <!-- App JS Modules with Cache Buster -->
-  <script src="js/data.js?v=3.4.5"></script>
-  <script src="js/auth.js?v=3.4.5"></script>
-  <script src="js/sync.js?v=3.4.5"></script>
-  <script src="js/admin.js?v=3.4.5"></script>
-  <script src="js/map.js?v=3.4.5"></script>
-  <script src="js/records.js?v=3.4.5"></script>
-  <script src="js/farmers.js?v=3.4.5"></script>
-  <script src="js/analytics.js?v=3.4.5"></script>
-  <script src="js/services.js?v=3.4.5"></script>
-  <script src="js/supplies.js?v=3.4.5"></script>
-  <script src="js/purchasing.js?v=3.4.5"></script>
-  <script src="js/app.js?v=3.4.5"></script>
+  <script src="js/data.js?v=3.4.6"></script>
+  <script src="js/auth.js?v=3.4.6"></script>
+  <script src="js/sync.js?v=3.4.6"></script>
+  <script src="js/admin.js?v=3.4.6"></script>
+  <script src="js/map.js?v=3.4.6"></script>
+  <script src="js/records.js?v=3.4.6"></script>
+  <script src="js/farmers.js?v=3.4.6"></script>
+  <script src="js/analytics.js?v=3.4.6"></script>
+  <script src="js/services.js?v=3.4.6"></script>
+  <script src="js/supplies.js?v=3.4.6"></script>
+  <script src="js/purchasing.js?v=3.4.6"></script>
+  <script src="js/app.js?v=3.4.6"></script>
 </body>
 </html>

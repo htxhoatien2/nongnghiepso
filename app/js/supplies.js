@@ -15,6 +15,7 @@ const AgriSupplies = {
   configExpanded: null, // auto based on screen width on init
   reconcileExpanded: null,
   listExpanded: null,
+  toolsExpanded: false,
   filteredRows: [],
   filteredFarmerGroups: [],
   selectedFarmerForSlip: null,
@@ -239,6 +240,14 @@ const AgriSupplies = {
     this.applyFiltersAndRenderTable();
   },
 
+  toggleMobileTools() {
+    this.toolsExpanded = !this.toolsExpanded;
+    const drawer = document.getElementById('supply-tools-drawer');
+    const btn = document.getElementById('btn-supply-mobile-tools');
+    if (drawer) drawer.classList.toggle('open', this.toolsExpanded);
+    if (btn) btn.classList.toggle('active', this.toolsExpanded);
+  },
+
   toggleConfigSection() {
     this.configExpanded = !this.configExpanded;
     this.syncCollapsibleUI();
@@ -419,7 +428,7 @@ const AgriSupplies = {
         ? `<span class="badge badge-pending">🟡 Đã phát ${g.received_plots}/${g.plots.length} lô</span>`
         : `<span class="badge badge-pending">⏳ Chưa nhận (0/${g.plots.length} lô)</span>`);
 
-    // 1. Supply Totals Tiles (Big, easy to read on phone!)
+    // 1. Supply Totals Tiles (Balanced 3-column grid on mobile)
     const qtyTilesHtml = activeItems.map(it => {
       const dec = Number(it.decimals) === 1 ? 1 : 0;
       const qty = g.totals_by_item[it.id] || 0;
@@ -427,10 +436,16 @@ const AgriSupplies = {
         <div class="supply-qty-tile">
           <div class="supply-qty-name">${this.escapeHtml(it.name)}</div>
           <div class="supply-qty-val">${this.fmtNum(qty, dec)} <span>${this.escapeHtml(it.unit)}</span></div>
-          <div class="supply-qty-sub">${this.fmtNum(it.rate_per_sao, dec)} ${this.escapeHtml(it.unit)}/sào</div>
+          <div class="supply-qty-sub">${this.fmtNum(it.rate_per_sao, dec)}/${it.unit === 'kg' ? 'sào' : this.escapeHtml(it.unit)}</div>
         </div>
       `;
-    }).join('');
+    }).join('') + (activeItems.length % 3 === 2 ? `
+        <div class="supply-qty-tile supply-qty-tile-total">
+          <div class="supply-qty-name">Giá trị ĐM</div>
+          <div class="supply-qty-val" style="font-size:1.05rem;">${this.fmtNum(g.total_amount / 1000, 0)}<span>k đ</span></div>
+          <div class="supply-qty-sub">${this.fmtNum(g.total_area / 500, 2)} sào</div>
+        </div>
+      ` : '');
 
     // 2. Per-plot detail rows (desktop table) + mobile cards (no horizontal scroll!)
     const lotRowsHtml = g.plots.map((p, idx) => {
@@ -486,40 +501,35 @@ const AgriSupplies = {
     container.innerHTML = `
       <div class="supply-detail-inner">
         <div class="supply-detail-head">
-          <div>
-            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+          <div style="flex:1; min-width:0;">
+            <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
               <h3 class="supply-detail-name">${this.escapeHtml(g.farmer_name)}</h3>
               ${statusBadge}
             </div>
             <div class="supply-detail-meta">
-              <span><strong>${g.plots.length} lô</strong> (${this.escapeHtml(g.zones.join(', '))})</span>
-              <span>• Tổng DT: <strong>${this.fmtNum(g.total_area, 0)} m²</strong> (${this.fmtNum(g.total_area / 500, 2)} sào)</span>
-              <span>• Định mức: <strong style="color:var(--primary);">${this.fmtMoney(g.total_amount)}</strong></span>
+              <span><strong>${g.plots.length} lô</strong> • <strong>${this.fmtNum(g.total_area, 0)} m²</strong> (${this.fmtNum(g.total_area / 500, 2)} sào)</span>
               ${g.dien_thoai ? `<span>• <a href="tel:${this.escapeHtml(g.dien_thoai)}" style="color:var(--accent); font-weight:700; text-decoration:none;">📞 ${this.escapeHtml(g.dien_thoai)}</a></span>` : ''}
             </div>
           </div>
-          <div class="supply-detail-actions">
-            ${canEdit ? `
-              <button type="button" class="btn ${allRec ? 'btn-outline' : 'btn-emerald'}" style="font-weight:800;" onclick="AgriSupplies.toggleFarmerDistribution(decodeURIComponent('${encodedFarmer}'))">
-                ${allRec ? '↺ Hoàn tác chưa nhận' : '✓✓ Đã phát đủ cho hộ'}
-              </button>
-            ` : ''}
-            <button type="button" class="btn btn-outline" onclick="AgriSupplies.previewFarmerSlip(decodeURIComponent('${encodedFarmer}'))">
-              🖨 In Phiếu
+          <button type="button" class="btn btn-outline btn-sm" style="padding:4px 9px; flex-shrink:0;" onclick="AgriSupplies.clearSelectedFarmer()" title="Đóng">✕</button>
+        </div>
+
+        <div class="supply-detail-actions-bar">
+          ${canEdit ? `
+            <button type="button" class="btn ${allRec ? 'btn-outline' : 'btn-emerald'} supply-btn-primary" onclick="AgriSupplies.toggleFarmerDistribution(decodeURIComponent('${encodedFarmer}'))">
+              ${allRec ? '↺ Hoàn tác chưa nhận' : '✓✓ Đã phát đủ cho hộ'}
             </button>
-            <button type="button" class="btn" style="background:#0068FF; color:#fff;" onclick="AgriSupplies.openZaloPreview(decodeURIComponent('${encodedFarmer}'))">
-              💬 Zalo
-            </button>
-            <button type="button" class="btn btn-outline" style="padding:6px 10px;" onclick="AgriSupplies.clearSelectedFarmer()" title="Đóng xem nhanh">
-              ✕
-            </button>
+          ` : ''}
+          <div class="supply-btn-secondary-row">
+            <button type="button" class="btn btn-outline btn-sm" onclick="AgriSupplies.previewFarmerSlip(decodeURIComponent('${encodedFarmer}'))">🖨 In Phiếu</button>
+            <button type="button" class="btn btn-sm" style="background:#0068FF; color:#fff;" onclick="AgriSupplies.openZaloPreview(decodeURIComponent('${encodedFarmer}'))">💬 Gửi Zalo</button>
           </div>
         </div>
 
-        <div class="supply-qty-section-title">Tổng số lượng giống & phân hộ được nhận (${g.plots.length} lô):</div>
+        <div class="supply-qty-section-title">Vật tư hộ được nhận (${g.plots.length} lô):</div>
         <div class="supply-qty-grid">${qtyTilesHtml}</div>
 
-        <div class="supply-qty-section-title" style="margin-top:12px;">Chi tiết từng lô & chủ đất của hộ ${this.escapeHtml(g.farmer_name)}:</div>
+        <div class="supply-qty-section-title" style="margin-top:12px;">Chi tiết từng lô & chủ đất:</div>
         <div class="supply-lot-cards">${lotCardsHtml}</div>
         <div class="table-responsive supply-detail-table-wrap">
           <table class="data-table supply-detail-table">
@@ -604,24 +614,9 @@ const AgriSupplies = {
 
   renderCampaignBar() {
     const bar = document.getElementById('supply-campaign-bar');
-    const sel = document.getElementById('supply-campaign-select');
-    const campaigns = AgriData.getSupplyCampaigns();
-
-    if (sel) {
-      if (!campaigns.length) {
-        sel.innerHTML = '<option value="">Chưa có mô hình cấp phát</option>';
-      } else {
-        sel.innerHTML = campaigns.map(c => {
-          const isActive = c.id === this.activeCampaignId;
-          const plots = this.getCampaignPlots(c);
-          const areaHa = plots.reduce((s, p) => s + (parseFloat(p.tong_dt) || 0), 0) / 10000;
-          return `<option value="${this.escapeHtml(c.id)}" ${isActive ? 'selected' : ''}>${this.escapeHtml(c.name)} (${plots.length} lô • ${areaHa.toFixed(2)} ha)</option>`;
-        }).join('');
-        if (this.activeCampaignId) sel.value = this.activeCampaignId;
-      }
-    }
-
     if (!bar) return;
+
+    const campaigns = AgriData.getSupplyCampaigns();
     if (!campaigns.length) {
       bar.innerHTML = '<span style="font-size:0.84rem; color:var(--text-muted);">Chưa có đợt cấp phát nào.</span>';
       return;
@@ -634,14 +629,19 @@ const AgriSupplies = {
       const receivedCount = plots.filter(p => this.getPlotDistribution(c, p.id).status === 'received').length;
       const pct = plots.length > 0 ? Math.round((receivedCount / plots.length) * 100) : 0;
 
+      // Compact title on 2-col mobile switcher
+      const shortTitle = c.id === 'camp_baotieu_antrach'
+        ? 'Liên kết bao tiêu'
+        : (c.id === 'camp_hg383_dx2627' ? 'Khảo nghiệm HG383' : c.name);
+
       return `
         <button type="button" class="supply-campaign-pill ${isActive ? 'active' : ''}" data-campaign-id="${this.escapeHtml(c.id)}">
-          <div class="supply-pill-title">${isActive ? '● ' : ''}${this.escapeHtml(c.name)}</div>
+          <div class="supply-pill-title">${this.escapeHtml(shortTitle)}</div>
           <div class="supply-pill-meta">
-            <span>📅 ${this.escapeHtml(c.season || '')}</span>
-            <span>• ${plots.length} lô (${areaHa.toFixed(2)} ha)</span>
-            <span>• ${pct}% đã phát</span>
+            <span>${plots.length} lô • ${areaHa.toFixed(1)} ha</span>
+            <span class="supply-pill-pct">${pct}%</span>
           </div>
+          <div class="supply-pill-progress"><span style="width:${pct}%;"></span></div>
         </button>
       `;
     }).join('');

@@ -240,6 +240,12 @@ const App = {
       }
     }
 
+    // Hide floating weighing bubble on tab-supplies so it never covers search/buttons on mobile
+    const weighBubble = document.getElementById('floating-weighing-bubble');
+    if (weighBubble && window.AgriAuth && window.AgriAuth.isLoggedIn()) {
+      weighBubble.style.display = (tabId === 'tab-supplies') ? 'none' : 'flex';
+    }
+
     // Render Admin subsystem if switching to admin
     if (tabId === 'tab-admin') {
       const admObj = window.AgriAdmin || (typeof AgriAdmin !== 'undefined' ? AgriAdmin : null);
