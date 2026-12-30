@@ -21,6 +21,12 @@ const AgriSync = {
   lastSuppliesPushSig: '',
   suppliesTableMissing: false,
 
+  getDataStore() {
+    if (typeof AgriData !== 'undefined' && AgriData) return AgriData;
+    if (typeof window !== 'undefined' && window.AgriData) return window.AgriData;
+    return null;
+  },
+
   init() {
     this.setupBroadcastChannel();
     this.setupNetworkListeners();
@@ -144,61 +150,61 @@ const AgriSync = {
         .limit(300);
 
       if (error) {
-        // Nếu lỗi do bảng chưa tồn tại trên Supabase, ghi log nhẹ
+        // Nếu lỗi do bảng chưa tồn tại trên Supabase, ghi log nhẹ (KHÔNG thoát sớm để vẫn kéo được profiles & supply_campaigns)
         if (error.code === '42P01') {
           console.warn('⚠️ [AgriSync] Bảng "purchasing_sessions" chưa được tạo trên Supabase.');
         } else {
           console.warn('⚠️ [AgriSync] Lỗi khi pull dữ liệu từ Supabase:', error.message);
         }
-        return;
-      }
+      } else if (Array.isArray(remoteSessions)) {
+        const dataStore = this.getDataStore();
+        if (dataStore) {
+          if (!dataStore.data) dataStore.data = {};
+          if (!dataStore.data.purchasing_sessions) dataStore.data.purchasing_sessions = [];
 
-      if (Array.isArray(remoteSessions)) {
-        if (!AgriData.data) AgriData.data = {};
-        if (!AgriData.data.purchasing_sessions) AgriData.data.purchasing_sessions = [];
+          const formattedList = remoteSessions.map(rs => ({
+            id: rs.id,
+            stt: rs.stt || 1,
+            ngay_can: (rs.created_datetime || rs.created_at || '').replace('T', ' ').substring(0, 19),
+            ho_sx: rs.farmer_name || rs.ho_sx || 'Hộ nông dân',
+            dia_chi: rs.farmer_address || rs.dia_chi || '',
+            dien_thoai: rs.farmer_phone || rs.dien_thoai || '',
+            xu_dong: rs.xu_dong || '',
+            can_bo_can: rs.can_bo_can || 'Cán bộ cân',
+            xe_nhan: rs.xe_nhan || 'Xe nhận',
+            loai_giong: rs.loai_giong || 'J02',
+            chi_tiet_can: Array.isArray(rs.batches_json) ? rs.batches_json : (rs.chi_tiet_can || []),
+            tong_so_bao: Number(rs.tong_so_bao || 0),
+            luong_tuoi_kg: Number(rs.luong_tuoi_kg || 0),
+            ty_le_tru_pct: rs.tru_do_am_pct != null ? Number(rs.tru_do_am_pct) : (rs.ty_le_tru_pct != null ? Number(rs.ty_le_tru_pct) : 12),
+            luong_kho_kg: Number(rs.luong_kho_kg || 0),
+            don_gia_kg: Number(rs.don_gia_kg || 8500),
+            thanh_tien: Number(rs.thanh_tien || 0),
+            ghi_chu: rs.note || rs.ghi_chu || ''
+          }));
 
-        const formattedList = remoteSessions.map(rs => ({
-          id: rs.id,
-          stt: rs.stt || 1,
-          ngay_can: (rs.created_datetime || rs.created_at || '').replace('T', ' ').substring(0, 19),
-          ho_sx: rs.farmer_name || rs.ho_sx || 'Hộ nông dân',
-          dia_chi: rs.farmer_address || rs.dia_chi || '',
-          dien_thoai: rs.farmer_phone || rs.dien_thoai || '',
-          xu_dong: rs.xu_dong || '',
-          can_bo_can: rs.can_bo_can || 'Cán bộ cân',
-          xe_nhan: rs.xe_nhan || 'Xe nhận',
-          loai_giong: rs.loai_giong || 'J02',
-          chi_tiet_can: Array.isArray(rs.batches_json) ? rs.batches_json : (rs.chi_tiet_can || []),
-          tong_so_bao: Number(rs.tong_so_bao || 0),
-          luong_tuoi_kg: Number(rs.luong_tuoi_kg || 0),
-          ty_le_tru_pct: rs.tru_do_am_pct != null ? Number(rs.tru_do_am_pct) : (rs.ty_le_tru_pct != null ? Number(rs.ty_le_tru_pct) : 12),
-          luong_kho_kg: Number(rs.luong_kho_kg || 0),
-          don_gia_kg: Number(rs.don_gia_kg || 8500),
-          thanh_tien: Number(rs.thanh_tien || 0),
-          ghi_chu: rs.note || rs.ghi_chu || ''
-        }));
+          const localList = dataStore.data.purchasing_sessions || [];
+          const isDifferent = localList.length !== formattedList.length ||
+            JSON.stringify(localList.map(s => s.id)) !== JSON.stringify(formattedList.map(s => s.id));
 
-        const localList = AgriData.data.purchasing_sessions || [];
-        const isDifferent = localList.length !== formattedList.length ||
-          JSON.stringify(localList.map(s => s.id)) !== JSON.stringify(formattedList.map(s => s.id));
+          if (isDifferent) {
+            dataStore.data.purchasing_sessions = formattedList;
+            dataStore.saveCustomRawData();
+            dataStore.persist();
 
-        if (isDifferent) {
-          AgriData.data.purchasing_sessions = formattedList;
-          AgriData.saveCustomRawData();
-          AgriData.persist();
+            if (window.AgriPurchasing) {
+              AgriPurchasing.populateFilterDropdowns();
+              AgriPurchasing.filterSessions();
+            }
+            if (window.AgriAnalytics) {
+              AgriAnalytics.renderKPIs();
+            }
 
-          if (window.AgriPurchasing) {
-            AgriPurchasing.populateFilterDropdowns();
-            AgriPurchasing.filterSessions();
+            if (!isSilent && formattedList.length > localList.length) {
+              this.showLiveToast(`🌾 [Realtime] Đã tự động đồng bộ ${formattedList.length} phiên cân từ đám mây!`);
+            }
+            console.log(`✅ [AgriSync] Đồng bộ chính xác ${formattedList.length} phiên cân từ Supabase Cloud!`);
           }
-          if (window.AgriAnalytics) {
-            AgriAnalytics.renderKPIs();
-          }
-
-          if (!isSilent && formattedList.length > localList.length) {
-            this.showLiveToast(`🌾 [Realtime] Đã tự động đồng bộ ${formattedList.length} phiên cân từ đám mây!`);
-          }
-          console.log(`✅ [AgriSync] Đồng bộ chính xác ${formattedList.length} phiên cân từ Supabase Cloud!`);
         }
       }
 
@@ -307,7 +313,8 @@ const AgriSync = {
 
   async pullSupplyCampaigns(isSilent = false) {
     const client = window.supabaseClient || (window.SupabaseConfig && SupabaseConfig.getClient());
-    if (!client || !this.isOnline || !window.AgriData || !window.AgriData.data) return { ok: false, reason: 'offline' };
+    const dataStore = this.getDataStore();
+    if (!client || !this.isOnline || !dataStore || !dataStore.data) return { ok: false, reason: 'offline' };
 
     try {
       const { data: remoteRows, error } = await client
@@ -327,16 +334,16 @@ const AgriSync = {
       }
 
       this.suppliesTableMissing = false;
-      window.AgriData.ensureSupplyData();
-      const localList = window.AgriData.data.supply_campaigns || [];
+      dataStore.ensureSupplyData();
+      const localList = dataStore.data.supply_campaigns || [];
       const remoteList = Array.isArray(remoteRows) ? remoteRows : [];
 
-      const result = window.AgriData.mergeSupplyCampaigns(localList, remoteList);
+      const result = dataStore.mergeSupplyCampaigns(localList, remoteList);
 
       if (result.changedLocal) {
-        window.AgriData.data.supply_campaigns = result.campaigns;
-        window.AgriData.saveCustomRawData();
-        window.AgriData.persist();
+        dataStore.data.supply_campaigns = result.campaigns;
+        dataStore.saveCustomRawData();
+        dataStore.persist();
         if (window.AgriSupplies && typeof window.AgriSupplies.render === 'function') {
           window.AgriSupplies.render();
         }
@@ -365,7 +372,8 @@ const AgriSync = {
       if (isManual) this.showLiveToast('⚠️ Thiết bị đang ngoại tuyến (Offline). Dữ liệu đã lưu an toàn trên máy.');
       return { ok: false, reason: 'offline' };
     }
-    const list = Array.isArray(campaigns) ? campaigns : ((window.AgriData && window.AgriData.data && window.AgriData.data.supply_campaigns) || []);
+    const dataStore = this.getDataStore();
+    const list = Array.isArray(campaigns) ? campaigns : ((dataStore && dataStore.data && dataStore.data.supply_campaigns) || []);
     if (!list.length) return { ok: true, count: 0 };
 
     try {
@@ -429,31 +437,39 @@ const AgriSync = {
       this.showLiveToast('⚠️ Thiết bị đang ngoại tuyến (Offline). Dữ liệu vẫn an toàn trên máy.');
       return;
     }
+    const dataStore = this.getDataStore();
+    if (!dataStore || !dataStore.data) {
+      this.showLiveToast('⚠️ Kho dữ liệu chưa sẵn sàng, vui lòng tải lại trang.');
+      return;
+    }
+    dataStore.ensureSupplyData();
     this.showLiveToast('🔄 Đang đồng bộ số liệu cấp phát vật tư với Supabase...');
     const pullRes = await this.pullSupplyCampaigns(true);
     if (!pullRes.ok && pullRes.reason === 'missing_table') {
       this.showLiveToast('⚠️ Bảng supply_campaigns chưa được tạo trên Supabase. Vui lòng chạy SQL tạo bảng trước.');
       return;
     }
-    const pushRes = await this.pushSuppliesToCloud(window.AgriData?.data?.supply_campaigns || [], true);
+    const pushRes = await this.pushSuppliesToCloud(dataStore.data.supply_campaigns || [], true);
     if (!pushRes.ok && pushRes.reason !== 'missing_table') {
-      this.showLiveToast('⚠️ Đồng bộ chưa hoàn tất, dữ liệu đã được giữ nguyên trên máy.');
+      const errDetail = pushRes.error ? ` (${pushRes.error.code || pushRes.reason}: ${pushRes.error.message || ''})` : '';
+      this.showLiveToast(`⚠️ Đồng bộ chưa hoàn tất${errDetail}. Dữ liệu vẫn an toàn trên máy.`);
     }
   },
 
   handleRemoteSupplyChange(payload) {
-    if (!window.AgriData || !window.AgriData.data) return;
-    window.AgriData.ensureSupplyData();
+    const dataStore = this.getDataStore();
+    if (!dataStore || !dataStore.data) return;
+    dataStore.ensureSupplyData();
     const { eventType, new: newRec, old: oldRec } = payload || {};
 
     if (eventType === 'INSERT' || eventType === 'UPDATE') {
       if (!newRec || !newRec.id) return;
-      const localList = window.AgriData.data.supply_campaigns || [];
-      const result = window.AgriData.mergeSupplyCampaigns(localList, [newRec]);
+      const localList = dataStore.data.supply_campaigns || [];
+      const result = dataStore.mergeSupplyCampaigns(localList, [newRec]);
       if (result.changedLocal) {
-        window.AgriData.data.supply_campaigns = result.campaigns;
-        window.AgriData.saveCustomRawData();
-        window.AgriData.persist();
+        dataStore.data.supply_campaigns = result.campaigns;
+        dataStore.saveCustomRawData();
+        dataStore.persist();
         if (window.AgriSupplies && typeof window.AgriSupplies.render === 'function') {
           window.AgriSupplies.render();
         }
@@ -461,9 +477,9 @@ const AgriSync = {
       }
     } else if (eventType === 'DELETE') {
       if (!oldRec || !oldRec.id) return;
-      window.AgriData.data.supply_campaigns = (window.AgriData.data.supply_campaigns || []).filter(c => c.id !== oldRec.id);
-      window.AgriData.saveCustomRawData();
-      window.AgriData.persist();
+      dataStore.data.supply_campaigns = (dataStore.data.supply_campaigns || []).filter(c => c.id !== oldRec.id);
+      dataStore.saveCustomRawData();
+      dataStore.persist();
       if (window.AgriSupplies && typeof window.AgriSupplies.render === 'function') {
         window.AgriSupplies.render();
       }
@@ -728,13 +744,14 @@ const AgriSync = {
       if (window.AgriAnalytics) AgriAnalytics.renderKPIs();
     } else if (packet.type === 'SUPPLIES_UPDATED') {
       const campaigns = packet.payload?.supply_campaigns;
-      if (Array.isArray(campaigns) && window.AgriData && window.AgriData.data) {
-        window.AgriData.ensureSupplyData();
-        const result = window.AgriData.mergeSupplyCampaigns(window.AgriData.data.supply_campaigns || [], campaigns);
+      const dataStore = this.getDataStore();
+      if (Array.isArray(campaigns) && dataStore && dataStore.data) {
+        dataStore.ensureSupplyData();
+        const result = dataStore.mergeSupplyCampaigns(dataStore.data.supply_campaigns || [], campaigns);
         if (result.changedLocal) {
-          window.AgriData.data.supply_campaigns = result.campaigns;
-          window.AgriData.saveCustomRawData();
-          window.AgriData.persist();
+          dataStore.data.supply_campaigns = result.campaigns;
+          dataStore.saveCustomRawData();
+          dataStore.persist();
           if (window.AgriSupplies && typeof window.AgriSupplies.render === 'function') {
             window.AgriSupplies.render();
           }
@@ -745,10 +762,11 @@ const AgriSync = {
       }
     } else if (packet.type === 'SUPPLY_CAMPAIGN_DELETED') {
       const delId = packet.payload?.id;
-      if (delId && window.AgriData && window.AgriData.data) {
-        window.AgriData.data.supply_campaigns = (window.AgriData.data.supply_campaigns || []).filter(c => c.id !== delId);
-        window.AgriData.saveCustomRawData();
-        window.AgriData.persist();
+      const dataStore = this.getDataStore();
+      if (delId && dataStore && dataStore.data) {
+        dataStore.data.supply_campaigns = (dataStore.data.supply_campaigns || []).filter(c => c.id !== delId);
+        dataStore.saveCustomRawData();
+        dataStore.persist();
         if (window.AgriSupplies && typeof window.AgriSupplies.render === 'function') {
           window.AgriSupplies.render();
         }
@@ -756,18 +774,20 @@ const AgriSync = {
     } else if (packet.type === 'REQUEST_FULL_SYSTEM_STATE') {
       // Thiết bị khác đang mở và yêu cầu đồng bộ trạng thái mới nhất
       if (window.AgriAuth && AgriAuth.users && AgriAuth.users.length > 0) {
+        const dataStore = this.getDataStore();
         this.broadcastEvent('RESPONSE_FULL_SYSTEM_STATE', {
           users: AgriAuth.users,
           pendingUsers: AgriAuth.pendingUsers || [],
           permissions: AgriAuth.permissions || {},
           seasons: window.AgriAdmin ? AgriAdmin.seasons : null,
           ricePrices: window.AgriAdmin ? AgriAdmin.ricePrices : null,
-          purchasing_sessions: (window.AgriData && AgriData.data) ? AgriData.data.purchasing_sessions : [],
-          supply_campaigns: (window.AgriData && AgriData.data) ? AgriData.data.supply_campaigns : []
+          purchasing_sessions: (dataStore && dataStore.data) ? dataStore.data.purchasing_sessions : [],
+          supply_campaigns: (dataStore && dataStore.data) ? dataStore.data.supply_campaigns : []
         });
       }
     } else if (packet.type === 'RESPONSE_FULL_SYSTEM_STATE') {
       const { users, pendingUsers, permissions, seasons, ricePrices, purchasing_sessions, supply_campaigns } = packet.payload || {};
+      const dataStore = this.getDataStore();
       let changed = false;
 
       // 1. Đồng bộ Thành Viên Cán Bộ
@@ -803,10 +823,10 @@ const AgriSync = {
       }
 
       // 5. Đồng bộ Phiên cân Thu mua lúa
-      if (Array.isArray(purchasing_sessions) && window.AgriData && AgriData.data) {
-        AgriData.data.purchasing_sessions = purchasing_sessions;
-        AgriData.saveCustomRawData();
-        AgriData.persist();
+      if (Array.isArray(purchasing_sessions) && dataStore && dataStore.data) {
+        dataStore.data.purchasing_sessions = purchasing_sessions;
+        dataStore.saveCustomRawData();
+        dataStore.persist();
         if (window.AgriPurchasing) {
           AgriPurchasing.populateFilterDropdowns();
           AgriPurchasing.filterSessions();
@@ -815,13 +835,13 @@ const AgriSync = {
       }
 
       // 6. Hợp nhất an toàn Đợt cấp phát vật tư (KHÔNG ghi đè dữ liệu máy đã chấm!)
-      if (Array.isArray(supply_campaigns) && window.AgriData && window.AgriData.data) {
-        window.AgriData.ensureSupplyData();
-        const mergeRes = window.AgriData.mergeSupplyCampaigns(window.AgriData.data.supply_campaigns || [], supply_campaigns);
+      if (Array.isArray(supply_campaigns) && dataStore && dataStore.data) {
+        dataStore.ensureSupplyData();
+        const mergeRes = dataStore.mergeSupplyCampaigns(dataStore.data.supply_campaigns || [], supply_campaigns);
         if (mergeRes.changedLocal) {
-          window.AgriData.data.supply_campaigns = mergeRes.campaigns;
-          window.AgriData.saveCustomRawData();
-          window.AgriData.persist();
+          dataStore.data.supply_campaigns = mergeRes.campaigns;
+          dataStore.saveCustomRawData();
+          dataStore.persist();
           if (window.AgriSupplies && typeof window.AgriSupplies.render === 'function') {
             window.AgriSupplies.render();
           }
@@ -991,7 +1011,8 @@ const AgriSync = {
     }
 
     if (shouldPushLatestSupplies) {
-      const currentCampaigns = (window.AgriData && window.AgriData.data && window.AgriData.data.supply_campaigns) || (latestSuppliesItem?.payload?.supply_campaigns) || [];
+      const dataStore = this.getDataStore();
+      const currentCampaigns = (dataStore && dataStore.data && dataStore.data.supply_campaigns) || (latestSuppliesItem?.payload?.supply_campaigns) || [];
       const pushRes = await this.pushSuppliesToCloud(currentCampaigns, false);
       if (!pushRes.ok && pushRes.reason !== 'missing_table') {
         const msg = String(pushRes.error?.message || '');

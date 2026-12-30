@@ -1693,3 +1693,7 @@ const AgriData = {
     return Math.round(num).toLocaleString('vi-VN') + ' đ';
   }
 };
+
+if (typeof window !== 'undefined') {
+  window.AgriData = AgriData;
+}
