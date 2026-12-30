@@ -179,11 +179,43 @@ CREATE TABLE IF NOT EXISTS public.audit_logs (
   device TEXT
 );
 
+-- ----------------------------------------------------------------------------
+-- 10. BẢNG BẢN ĐỒ VÙNG SẢN XUẤT GIS (GIS_ZONES)
+-- ----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS public.gis_zones (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  properties JSONB DEFAULT '{}'::jsonb,
+  geometry JSONB NOT NULL,
+  plots JSONB DEFAULT '[]'::jsonb,
+  is_deleted BOOLEAN DEFAULT FALSE,
+  updated_by TEXT,
+  updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- ----------------------------------------------------------------------------
+-- 11. BẢNG TRẠNG THÁI BẢN ĐỒ THEO TÀI KHOẢN (GIS_USER_STATE)
+-- ----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS public.gis_user_state (
+  username TEXT PRIMARY KEY,
+  basemap TEXT DEFAULT 'google_hybrid',
+  filter_type TEXT DEFAULT 'all',
+  show_landmarks BOOLEAN DEFAULT TRUE,
+  show_zone_labels BOOLEAN DEFAULT TRUE,
+  show_parcel_labels BOOLEAN DEFAULT TRUE,
+  pinned_zones JSONB DEFAULT '[]'::jsonb,
+  last_view JSONB DEFAULT '{}'::jsonb,
+  device_id TEXT,
+  updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
 -- ============================================================================
 -- KÍCH HOẠT REALTIME CHO SUPABASE (POSTGRES REPLICATION)
 -- ============================================================================
 ALTER TABLE public.purchasing_sessions REPLICA IDENTITY FULL;
 ALTER TABLE public.supply_campaigns REPLICA IDENTITY FULL;
+ALTER TABLE public.gis_zones REPLICA IDENTITY FULL;
+ALTER TABLE public.gis_user_state REPLICA IDENTITY FULL;
 ALTER TABLE public.plots REPLICA IDENTITY FULL;
 ALTER TABLE public.service_payments REPLICA IDENTITY FULL;
 ALTER TABLE public.farmers REPLICA IDENTITY FULL;
@@ -208,6 +240,18 @@ BEGIN
   ) THEN
     ALTER PUBLICATION supabase_realtime ADD TABLE public.supply_campaigns;
   END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_publication_tables 
+    WHERE pubname = 'supabase_realtime' AND tablename = 'gis_zones'
+  ) THEN
+    ALTER PUBLICATION supabase_realtime ADD TABLE public.gis_zones;
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_publication_tables 
+    WHERE pubname = 'supabase_realtime' AND tablename = 'gis_user_state'
+  ) THEN
+    ALTER PUBLICATION supabase_realtime ADD TABLE public.gis_user_state;
+  END IF;
 END $$;
 
 -- ============================================================================
@@ -220,6 +264,8 @@ ALTER TABLE public.service_items ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.service_payments ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.purchasing_sessions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.supply_campaigns ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.gis_zones ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.gis_user_state ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.audit_logs ENABLE ROW LEVEL SECURITY;
 
 -- Cho phép đọc công khai và đồng bộ Realtime hai chiều toàn diện
@@ -244,6 +290,12 @@ CREATE POLICY "Allow All Purchasing Access" ON public.purchasing_sessions FOR AL
 
 DROP POLICY IF EXISTS "Allow All Supply Campaigns Access" ON public.supply_campaigns;
 CREATE POLICY "Allow All Supply Campaigns Access" ON public.supply_campaigns FOR ALL USING (true) WITH CHECK (true);
+
+DROP POLICY IF EXISTS "Allow All GIS Zones Access" ON public.gis_zones;
+CREATE POLICY "Allow All GIS Zones Access" ON public.gis_zones FOR ALL USING (true) WITH CHECK (true);
+
+DROP POLICY IF EXISTS "Allow All GIS User State Access" ON public.gis_user_state;
+CREATE POLICY "Allow All GIS User State Access" ON public.gis_user_state FOR ALL USING (true) WITH CHECK (true);
 
 DROP POLICY IF EXISTS "Authenticated Manage Payments" ON public.service_payments;
 DROP POLICY IF EXISTS "Allow All Payments Access" ON public.service_payments;

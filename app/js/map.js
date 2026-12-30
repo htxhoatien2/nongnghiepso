@@ -19,6 +19,12 @@ const AgriMap = {
   showLandmarks: true,
   showZoneLabels: true,
   showParcelLabels: true,
+  currentFilterType: 'all',
+  pinnedZones: [],
+  isApplyingRemoteState: false,
+  pendingRemoteUserState: null,
+  userStateSyncTimer: null,
+  lastSyncedStateSig: '',
   
   // Drawing State
   drawMode: null, // 'polygon' | 'measure_distance' | 'measure_area' | 'edit' | null
@@ -196,6 +202,22 @@ const AgriMap = {
     this.setupMapClickEvents();
     this.bindUIEvents();
 
+    // 7. Sync viewport pan/zoom to account state (debounced, skips remote echo)
+    this.map.on('moveend', () => {
+      if (!this.isApplyingRemoteState && !this.drawMode) {
+        this.scheduleUserStateSync(false);
+      }
+    });
+
+    // Apply any pending account map state received before map initialized
+    if (this.pendingRemoteUserState) {
+      const pending = this.pendingRemoteUserState;
+      this.pendingRemoteUserState = null;
+      setTimeout(() => this.applyRemoteUserState(pending), 120);
+    } else if (window.AgriSync && typeof AgriSync.pullGisUserState === 'function') {
+      setTimeout(() => AgriSync.pullGisUserState(true), 250);
+    }
+
     // Auto invalidate size on load & resize
     setTimeout(() => {
       if (this.map) {
@@ -244,7 +266,207 @@ const AgriMap = {
     };
   },
 
+  updateZoneCountChip() {
+    const allChip = document.querySelector('.map-chip-filters .chip[data-filter="all"]');
+    if (!allChip) return;
+    const geoData = (typeof AgriData !== 'undefined' && AgriData.getGeoJSON) ? AgriData.getGeoJSON() : null;
+    const count = (geoData && Array.isArray(geoData.features)) ? geoData.features.length : 0;
+    allChip.textContent = `Tất cả (${count} Xứ đồng)`;
+  },
+
+  zoneHasRentedPlots(zoneName) {
+    if (!zoneName || typeof AgriData === 'undefined' || !AgriData.findPlotsByZone) return false;
+    const plots = AgriData.findPlotsByZone(zoneName);
+    if (!Array.isArray(plots) || plots.length === 0) return false;
+    return plots.some(p =>
+      Boolean(p.is_rented) ||
+      (p.ho_sx && p.chu_ruong && p.ho_sx.trim().toLowerCase() !== p.chu_ruong.trim().toLowerCase())
+    );
+  },
+
+  refreshFromDataStore() {
+    if (!this.map) return;
+    const prevSelectedName = this.selectedFeature?.properties?.name || null;
+
+    this.renderGeoJSON(this.currentFilterType || 'all');
+    this.renderZoneLabels();
+
+    if (prevSelectedName && this.geoJsonLayer) {
+      let matchedLayer = null;
+      let matchedFeature = null;
+      this.geoJsonLayer.eachLayer(layer => {
+        if (layer.feature && String(layer.feature.properties?.name || '').toLowerCase().trim() === prevSelectedName.toLowerCase().trim()) {
+          matchedLayer = layer;
+          matchedFeature = layer.feature;
+        }
+      });
+      if (matchedFeature && matchedLayer) {
+        this.selectedFeature = matchedFeature;
+        this.selectedLayer = matchedLayer;
+        this.geoJsonLayer.eachLayer(l => {
+          this.geoJsonLayer.resetStyle(l);
+          l.setStyle({ fillOpacity: 0.08, opacity: 0.35, weight: 1 });
+        });
+        matchedLayer.setStyle(this.highlightStyle(matchedFeature));
+        matchedLayer.bringToFront();
+        this.renderParcelsForZone(matchedFeature.properties.name, matchedFeature);
+        const sheet = document.getElementById('map-bottom-sheet');
+        if (sheet && sheet.classList.contains('open')) {
+          this.showBottomSheet(matchedFeature.properties);
+        }
+      } else {
+        this.closeBottomSheet();
+      }
+    }
+  },
+
+  captureUserState() {
+    if (!this.map) return null;
+    const center = this.map.getCenter();
+    return {
+      basemap: this.currentBaseLayerName || 'google_hybrid',
+      filter_type: this.currentFilterType || 'all',
+      show_landmarks: Boolean(this.showLandmarks),
+      show_zone_labels: Boolean(this.showZoneLabels),
+      show_parcel_labels: Boolean(this.showParcelLabels),
+      pinned_zones: Array.isArray(this.pinnedZones) ? this.pinnedZones : [],
+      last_view: {
+        lat: Number(center.lat.toFixed(6)),
+        lng: Number(center.lng.toFixed(6)),
+        zoom: this.map.getZoom(),
+        selected_zone: this.selectedFeature?.properties?.name || null
+      }
+    };
+  },
+
+  scheduleUserStateSync(immediate = false) {
+    if (this.isApplyingRemoteState || !this.map) return;
+    if (!window.AgriSync || typeof AgriSync.pushGisUserState !== 'function') return;
+    if (!AgriSync.getCurrentUsername || !AgriSync.getCurrentUsername()) return;
+
+    const doPush = () => {
+      if (this.isApplyingRemoteState || !this.map) return;
+      const state = this.captureUserState();
+      if (!state) return;
+      const sig = JSON.stringify(state);
+      if (sig === this.lastSyncedStateSig) return;
+      this.lastSyncedStateSig = sig;
+      AgriSync.pushGisUserState(state);
+    };
+
+    if (this.userStateSyncTimer) {
+      clearTimeout(this.userStateSyncTimer);
+      this.userStateSyncTimer = null;
+    }
+    if (immediate) {
+      doPush();
+    } else {
+      this.userStateSyncTimer = setTimeout(doPush, 900);
+    }
+  },
+
+  applyRemoteUserState(state) {
+    if (!state || typeof state !== 'object') return;
+    if (!this.map) {
+      this.pendingRemoteUserState = state;
+      return;
+    }
+    if (this.drawMode) return; // Don't yank viewport while user is drawing boundaries
+
+    this.isApplyingRemoteState = true;
+    try {
+      // 1. Basemap
+      if (state.basemap && this.baseLayers[state.basemap] && state.basemap !== this.currentBaseLayerName) {
+        this.setBasemap(state.basemap);
+        const radio = document.querySelector(`input[name="basemap-radio"][value="${state.basemap}"]`);
+        if (radio) radio.checked = true;
+      }
+
+      // 2. Layer visibility toggles
+      if (typeof state.show_landmarks === 'boolean' && state.show_landmarks !== this.showLandmarks) {
+        this.showLandmarks = state.show_landmarks;
+        const chk = document.getElementById('chk-toggle-landmarks');
+        if (chk) chk.checked = state.show_landmarks;
+        this.renderLandmarks();
+      }
+      if (typeof state.show_zone_labels === 'boolean' && state.show_zone_labels !== this.showZoneLabels) {
+        this.showZoneLabels = state.show_zone_labels;
+        const chk = document.getElementById('chk-toggle-zone-labels');
+        if (chk) chk.checked = state.show_zone_labels;
+        this.renderZoneLabels();
+      }
+      if (typeof state.show_parcel_labels === 'boolean' && state.show_parcel_labels !== this.showParcelLabels) {
+        this.showParcelLabels = state.show_parcel_labels;
+        const chk = document.getElementById('chk-toggle-parcel-labels');
+        if (chk) chk.checked = state.show_parcel_labels;
+        if (!state.show_parcel_labels && this.parcelsLayer) {
+          this.parcelsLayer.clearLayers();
+        } else if (this.selectedFeature) {
+          this.renderParcelsForZone(this.selectedFeature.properties.name, this.selectedFeature);
+        }
+      }
+
+      // 3. Pinned zones
+      if (Array.isArray(state.pinned_zones)) {
+        this.pinnedZones = [...state.pinned_zones];
+      }
+
+      // 4. Filter chip
+      if (state.filter_type && state.filter_type !== this.currentFilterType) {
+        this.currentFilterType = state.filter_type;
+        document.querySelectorAll('.map-chip-filters .chip').forEach(c => {
+          c.classList.toggle('active', c.dataset.filter === state.filter_type);
+        });
+        this.renderGeoJSON(state.filter_type);
+      }
+
+      // 5. Viewport position & selected zone
+      const lv = state.last_view;
+      if (lv && typeof lv.lat === 'number' && typeof lv.lng === 'number' && typeof lv.zoom === 'number') {
+        const cur = this.map.getCenter();
+        const moved = Math.abs(cur.lat - lv.lat) > 0.00005 || Math.abs(cur.lng - lv.lng) > 0.00005 || this.map.getZoom() !== lv.zoom;
+        if (moved) {
+          this.map.setView([lv.lat, lv.lng], lv.zoom, { animate: true });
+        }
+        const curSelName = this.selectedFeature?.properties?.name || null;
+        if (lv.selected_zone && lv.selected_zone !== curSelName && this.geoJsonLayer) {
+          let targetLayer = null;
+          let targetFeature = null;
+          this.geoJsonLayer.eachLayer(layer => {
+            if (layer.feature && String(layer.feature.properties?.name || '').toLowerCase().trim() === String(lv.selected_zone).toLowerCase().trim()) {
+              targetLayer = layer;
+              targetFeature = layer.feature;
+            }
+          });
+          if (targetFeature && targetLayer) {
+            this.selectZone(targetFeature, targetLayer, true);
+          }
+        } else if (!lv.selected_zone && curSelName) {
+          this.closeBottomSheet(true);
+        }
+      }
+
+      const appliedState = this.captureUserState();
+      if (appliedState) {
+        this.lastSyncedStateSig = JSON.stringify(appliedState);
+      }
+    } finally {
+      setTimeout(() => {
+        this.isApplyingRemoteState = false;
+      }, 650);
+    }
+  },
+
+  forceSyncNow() {
+    if (window.AgriSync && typeof window.AgriSync.syncGisNow === 'function') {
+      window.AgriSync.syncGisNow();
+    } else {
+      alert('Hệ thống đồng bộ chưa sẵn sàng, vui lòng thử lại sau vài giây.');
+    }
+  },
+
   renderGeoJSON(filterType = 'all') {
+    this.currentFilterType = filterType || 'all';
     if (this.geoJsonLayer) {
       this.map.removeLayer(this.geoJsonLayer);
     }
@@ -252,12 +474,14 @@ const AgriMap = {
     const geoData = AgriData.getGeoJSON();
     if (!geoData) return;
 
+    this.updateZoneCountChip();
+
     this.geoJsonLayer = L.geoJSON(geoData, {
       filter: (feature) => {
-        if (filterType === 'all') return true;
-        if (filterType === 'quy1') return feature.properties.quy_1 > 0;
-        if (filterType === 'quy2') return feature.properties.quy_2 > 0;
-        if (filterType === 'rented') return feature.properties.so_ho > 3;
+        if (this.currentFilterType === 'all') return true;
+        if (this.currentFilterType === 'quy1') return feature.properties.quy_1 > 0;
+        if (this.currentFilterType === 'quy2') return feature.properties.quy_2 > 0;
+        if (this.currentFilterType === 'rented') return this.zoneHasRentedPlots(feature.properties.name);
         return true;
       },
       style: this.zoneStyle,
@@ -302,7 +526,7 @@ const AgriMap = {
     }).addTo(this.map);
   },
 
-  selectZone(feature, layer) {
+  selectZone(feature, layer, skipZoomAndSync = false) {
     this.selectedFeature = feature;
     this.selectedLayer = layer;
 
@@ -316,13 +540,18 @@ const AgriMap = {
       // Selected zone: transparent fill to reveal parcel boundaries and satellite imagery
       layer.setStyle(this.highlightStyle(feature));
       layer.bringToFront();
-      this.map.fitBounds(layer.getBounds(), { maxZoom: 17, padding: [40, 40] });
+      if (!skipZoomAndSync) {
+        this.map.fitBounds(layer.getBounds(), { maxZoom: 17, padding: [40, 40] });
+      }
     }
 
     // Render Sub-parcels & Farmer Name Badges
     this.renderParcelsForZone(feature.properties.name, feature);
 
     this.showBottomSheet(feature.properties);
+    if (!skipZoomAndSync) {
+      this.scheduleUserStateSync(false);
+    }
   },
 
   renderParcelsForZone(zoneName, zoneFeature) {
@@ -445,6 +674,7 @@ const AgriMap = {
     } else if (this.selectedFeature) {
       this.renderParcelsForZone(this.selectedFeature.properties.name, this.selectedFeature);
     }
+    this.scheduleUserStateSync(true);
   },
 
   flyToZone(zoneName) {
@@ -527,6 +757,7 @@ const AgriMap = {
   toggleLandmarksLayer(show) {
     this.showLandmarks = show;
     this.renderLandmarks();
+    this.scheduleUserStateSync(true);
   },
 
   renderZoneLabels() {
@@ -576,6 +807,7 @@ const AgriMap = {
   toggleZoneLabels(show) {
     this.showZoneLabels = show;
     this.renderZoneLabels();
+    this.scheduleUserStateSync(true);
   },
 
   openGoogleMapsDirections(lat, lng, name = '') {
@@ -824,7 +1056,7 @@ const AgriMap = {
     if (window.lucide) lucide.createIcons();
   },
 
-  closeBottomSheet() {
+  closeBottomSheet(skipSync = false) {
     const sheet = document.getElementById('map-bottom-sheet');
     if (sheet) sheet.classList.remove('open');
     if (this.geoJsonLayer) {
@@ -835,6 +1067,9 @@ const AgriMap = {
     }
     this.selectedFeature = null;
     this.selectedLayer = null;
+    if (!skipSync) {
+      this.scheduleUserStateSync(false);
+    }
   },
 
   // =========================================================================
@@ -2036,6 +2271,7 @@ const AgriMap = {
     if (this.geoJsonLayer) {
       this.geoJsonLayer.bringToFront();
     }
+    this.scheduleUserStateSync(true);
   },
 
   // =========================================================================
@@ -2231,6 +2467,7 @@ const AgriMap = {
         document.querySelectorAll('.map-chip-filters .chip').forEach(c => c.classList.remove('active'));
         chip.classList.add('active');
         this.renderGeoJSON(chip.dataset.filter);
+        this.scheduleUserStateSync(true);
       });
     });
   },
@@ -2435,8 +2672,13 @@ const AgriMap = {
     });
 
     current.features.unshift(...newFeatures);
-    this.saveToLocalStorage();
-    this.renderGeoJSON();
+    if (typeof AgriData.syncImportedZones === 'function') {
+      AgriData.syncImportedZones(newFeatures);
+    } else {
+      this.saveToLocalStorage();
+    }
+    this.renderGeoJSON(this.currentFilterType || 'all');
+    this.renderZoneLabels();
 
     // Zoom to imported features
     try {

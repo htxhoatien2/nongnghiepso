@@ -312,6 +312,9 @@ const AgriAuth = {
     this.logActivity('ĐĂNG NHẬP', `Đăng nhập thành công với vai trò ${user.roleName}`);
     this.updateUserUI();
     this.applyRoleRestrictions();
+    if (window.AgriSync && typeof AgriSync.pullGisUserState === 'function') {
+      AgriSync.pullGisUserState(false);
+    }
 
     return { success: true, user };
   },
@@ -324,6 +327,9 @@ const AgriAuth = {
       this.logActivity('CHUYỂN VAI TRÒ', `Chuyển sang tài khoản ${user.fullname} (${user.roleName})`);
       this.updateUserUI();
       this.applyRoleRestrictions();
+      if (window.AgriSync && typeof AgriSync.pullGisUserState === 'function') {
+        AgriSync.pullGisUserState(false);
+      }
     }
   },
 
@@ -970,6 +976,9 @@ const AgriAuth = {
     this.saveSession();
     this.updateUserUI();
     this.applyRoleRestrictions();
+    if (window.AgriSync && typeof AgriSync.pullGisUserState === 'function') {
+      AgriSync.pullGisUserState(false);
+    }
 
     if (window.AgriSync) {
       AgriSync.showLiveToast(`Đã đăng nhập: ${this.currentUser.fullname} (${this.currentUser.roleName})`);

@@ -20,6 +20,22 @@ const AgriSync = {
   lastSyncTime: Date.now(),
   lastSuppliesPushSig: '',
   suppliesTableMissing: false,
+  gisTableMissing: false,
+  gisUserStateTableMissing: false,
+  lastAppliedGisUserStateAt: 0,
+  deviceId: (function () {
+    try {
+      if (typeof sessionStorage !== 'undefined') {
+        let id = sessionStorage.getItem('agrigis_device_id');
+        if (!id) {
+          id = 'dev_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6);
+          sessionStorage.setItem('agrigis_device_id', id);
+        }
+        return id;
+      }
+    } catch (e) {}
+    return 'dev_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6);
+  })(),
 
   getDataStore() {
     if (typeof AgriData !== 'undefined' && AgriData) return AgriData;
@@ -79,6 +95,16 @@ const AgriSync = {
       .on('postgres_changes', { event: '*', schema: 'public', table: 'supply_campaigns' }, payload => {
         console.log('⚡ [Supabase Realtime] postgres_changes supply_campaigns:', payload);
         this.handleRemoteSupplyChange(payload);
+      })
+      // 3c. Lắng nghe thay đổi bảng Bản Đồ GIS (gis_zones)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'gis_zones' }, payload => {
+        console.log('⚡ [Supabase Realtime] postgres_changes gis_zones:', payload);
+        this.handleRemoteGisZoneChange(payload);
+      })
+      // 3d. Lắng nghe thay đổi trạng thái bản đồ theo tài khoản (gis_user_state)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'gis_user_state' }, payload => {
+        console.log('⚡ [Supabase Realtime] postgres_changes gis_user_state:', payload);
+        this.handleRemoteGisUserStateChange(payload);
       })
       // 4. Lắng nghe Broadcast Message tức thì giữa các thiết bị (< 50ms)
       .on('broadcast', { event: 'agrigis_sync_packet' }, ({ payload }) => {
@@ -267,6 +293,20 @@ const AgriSync = {
       // 3. Kéo & hợp nhất thông minh dữ liệu Cấp Phát Vật Tư (supply_campaigns)
       await this.pullSupplyCampaigns(isSilent);
 
+      // 4. Kéo & hợp nhất thông minh dữ liệu Bản Đồ GIS (gis_zones)
+      try {
+        await this.pullGisZones(isSilent);
+      } catch (gzErr) {
+        console.warn('⚠️ [AgriSync] pullGisZones warning:', gzErr);
+      }
+
+      // 5. Kéo trạng thái bản đồ & góc nhìn theo tài khoản đang đăng nhập (gis_user_state)
+      try {
+        await this.pullGisUserState(isSilent);
+      } catch (guErr) {
+        console.warn('⚠️ [AgriSync] pullGisUserState warning:', guErr);
+      }
+
     } catch (err) {
       console.warn('⚠️ [AgriSync] pullCloudData exception:', err);
     }
@@ -454,6 +494,296 @@ const AgriSync = {
       const errDetail = pushRes.error ? ` (${pushRes.error.code || pushRes.reason}: ${pushRes.error.message || ''})` : '';
       this.showLiveToast(`⚠️ Đồng bộ chưa hoàn tất${errDetail}. Dữ liệu vẫn an toàn trên máy.`);
     }
+  },
+
+  isGisTableMissingError(error) {
+    if (!error) return false;
+    const msg = String(error.message || '');
+    return error.code === '42P01' || error.code === 'PGRST205' ||
+      /gis_zones|gis_user_state|schema cache|does not exist/i.test(msg);
+  },
+
+  getCurrentUsername() {
+    const auth = (typeof AgriAuth !== 'undefined' && AgriAuth) || (typeof window !== 'undefined' && window.AgriAuth);
+    if (auth && typeof auth.isLoggedIn === 'function' && auth.isLoggedIn() && auth.currentUser && auth.currentUser.username) {
+      return String(auth.currentUser.username).trim();
+    }
+    return null;
+  },
+
+  async pullGisZones(isSilent = false) {
+    const client = window.supabaseClient || (window.SupabaseConfig && SupabaseConfig.getClient());
+    const dataStore = this.getDataStore();
+    if (!client || !this.isOnline || !dataStore) return { ok: false, reason: 'offline' };
+
+    try {
+      const { data: remoteRows, error } = await client
+        .from('gis_zones')
+        .select('*');
+
+      if (error) {
+        if (this.isGisTableMissingError(error)) {
+          this.gisTableMissing = true;
+          if (!isSilent) {
+            console.warn('⚠️ [AgriSync] Bảng "gis_zones" chưa được tạo trên Supabase. Giữ nguyên bản đồ cục bộ.');
+          }
+          return { ok: false, reason: 'missing_table', error };
+        }
+        console.warn('⚠️ [AgriSync] Lỗi kéo gis_zones từ Supabase:', error.message);
+        return { ok: false, reason: 'error', error };
+      }
+
+      this.gisTableMissing = false;
+      const rows = Array.isArray(remoteRows) ? remoteRows : [];
+      const result = dataStore.mergeGisZones(rows);
+
+      if (result.changedLocal) {
+        if (window.AgriMap && typeof window.AgriMap.refreshFromDataStore === 'function') {
+          window.AgriMap.refreshFromDataStore();
+        }
+        if (window.AgriPlots && typeof window.AgriPlots.render === 'function') window.AgriPlots.render();
+        if (window.AgriFarmers && typeof window.AgriFarmers.render === 'function') window.AgriFarmers.render();
+        if (window.AgriAnalytics && typeof window.AgriAnalytics.render === 'function') window.AgriAnalytics.render();
+        if (!isSilent && result.updatedZones.length > 0) {
+          this.showLiveToast(`🗺️ [Realtime] Đã đồng bộ ${result.updatedZones.length} xứ đồng từ đám mây!`);
+        }
+      }
+
+      return { ok: true, changedLocal: result.changedLocal, updatedZones: result.updatedZones, remoteCount: rows.length };
+    } catch (err) {
+      console.warn('⚠️ [AgriSync] pullGisZones exception:', err);
+      return { ok: false, reason: 'exception', error: err };
+    }
+  },
+
+  async pushGisZonesToCloud(zoneRecords, isManual = false) {
+    const client = window.supabaseClient || (window.SupabaseConfig && SupabaseConfig.getClient());
+    if (!client || !this.isOnline) {
+      if (isManual) this.showLiveToast('⚠️ Thiết bị đang ngoại tuyến (Offline). Thay đổi bản đồ đã lưu an toàn trên máy.');
+      return { ok: false, reason: 'offline' };
+    }
+    const list = Array.isArray(zoneRecords) ? zoneRecords.filter(r => r && r.id) : [];
+    if (!list.length) return { ok: true, count: 0 };
+
+    try {
+      const payload = list.map(r => ({
+        id: String(r.id),
+        name: String(r.name || 'Chưa đặt tên'),
+        properties: (r.properties && typeof r.properties === 'object') ? r.properties : {},
+        geometry: (r.geometry && typeof r.geometry === 'object') ? r.geometry : { type: 'Polygon', coordinates: [] },
+        plots: Array.isArray(r.plots) ? r.plots : [],
+        is_deleted: Boolean(r.is_deleted),
+        updated_by: r.updated_by || 'Hệ thống',
+        updated_at: r.updated_at || new Date().toISOString()
+      }));
+
+      const { error } = await client
+        .from('gis_zones')
+        .upsert(payload, { onConflict: 'id' });
+
+      if (error) {
+        if (this.isGisTableMissingError(error)) {
+          this.gisTableMissing = true;
+          if (isManual) {
+            this.showLiveToast('⚠️ Chưa tạo bảng gis_zones trên Supabase! Hãy chạy SQL tạo bảng trước.');
+          }
+          return { ok: false, reason: 'missing_table', error };
+        }
+        console.warn('⚠️ [AgriSync] Lỗi đẩy gis_zones lên Supabase:', error.message);
+        return { ok: false, reason: 'error', error };
+      }
+
+      this.gisTableMissing = false;
+      console.log(`✅ [AgriSync] Đã đẩy ${payload.length} xứ đồng GIS lên Supabase Cloud!`);
+      if (isManual) {
+        this.showLiveToast(`☁️ Đã đồng bộ bản đồ (${payload.length} xứ đồng thay đổi) lên Supabase!`);
+      }
+      return { ok: true, count: payload.length };
+    } catch (err) {
+      console.warn('⚠️ [AgriSync] pushGisZonesToCloud exception:', err);
+      return { ok: false, reason: 'exception', error: err };
+    }
+  },
+
+  handleRemoteGisZoneChange(payload) {
+    const dataStore = this.getDataStore();
+    if (!dataStore) return;
+    const { eventType, new: newRec } = payload || {};
+    if ((eventType === 'INSERT' || eventType === 'UPDATE') && newRec && newRec.id) {
+      const result = dataStore.mergeGisZones([newRec]);
+      if (result.changedLocal) {
+        if (window.AgriMap && typeof window.AgriMap.refreshFromDataStore === 'function') {
+          window.AgriMap.refreshFromDataStore();
+        }
+        if (window.AgriPlots && typeof window.AgriPlots.render === 'function') window.AgriPlots.render();
+        if (window.AgriFarmers && typeof window.AgriFarmers.render === 'function') window.AgriFarmers.render();
+        if (window.AgriAnalytics && typeof window.AgriAnalytics.render === 'function') window.AgriAnalytics.render();
+        const actor = newRec.updated_by || 'Thiết bị khác';
+        if (newRec.is_deleted) {
+          this.showLiveToast(`🗑️ [Realtime] ${actor} đã xóa vùng "${newRec.name}"`);
+        } else {
+          this.showLiveToast(`🗺️ [Realtime] ${actor} vừa cập nhật vùng "${newRec.name}"!`);
+        }
+      }
+    }
+  },
+
+  async pullGisUserState(isSilent = false) {
+    const client = window.supabaseClient || (window.SupabaseConfig && SupabaseConfig.getClient());
+    const username = this.getCurrentUsername();
+    if (!client || !this.isOnline || !username) return { ok: false, reason: 'no_user' };
+
+    try {
+      const { data, error } = await client
+        .from('gis_user_state')
+        .select('*')
+        .eq('username', username)
+        .maybeSingle();
+
+      if (error) {
+        if (this.isGisTableMissingError(error)) {
+          this.gisUserStateTableMissing = true;
+          return { ok: false, reason: 'missing_table', error };
+        }
+        console.warn('⚠️ [AgriSync] Lỗi kéo gis_user_state:', error.message);
+        return { ok: false, reason: 'error', error };
+      }
+
+      this.gisUserStateTableMissing = false;
+      if (!data) return { ok: true, applied: false };
+
+      const remoteTs = Date.parse(data.updated_at || '') || 0;
+      if (data.device_id === this.deviceId) return { ok: true, applied: false };
+      if (remoteTs <= this.lastAppliedGisUserStateAt && isSilent) return { ok: true, applied: false };
+
+      this.lastAppliedGisUserStateAt = Math.max(this.lastAppliedGisUserStateAt, remoteTs);
+      if (window.AgriMap && typeof window.AgriMap.applyRemoteUserState === 'function') {
+        window.AgriMap.applyRemoteUserState(data);
+        if (!isSilent) {
+          this.showLiveToast(`🗺️ [Realtime] Đã đồng bộ góc nhìn & lớp bản đồ của @${username}!`);
+        }
+      }
+      return { ok: true, applied: true, data };
+    } catch (err) {
+      console.warn('⚠️ [AgriSync] pullGisUserState exception:', err);
+      return { ok: false, reason: 'exception', error: err };
+    }
+  },
+
+  async pushGisUserState(stateObj) {
+    const username = this.getCurrentUsername();
+    if (!username || !stateObj) return { ok: false, reason: 'no_user' };
+
+    const record = {
+      username,
+      basemap: stateObj.basemap || 'google_hybrid',
+      filter_type: stateObj.filter_type || 'all',
+      show_landmarks: stateObj.show_landmarks !== undefined ? Boolean(stateObj.show_landmarks) : true,
+      show_zone_labels: stateObj.show_zone_labels !== undefined ? Boolean(stateObj.show_zone_labels) : true,
+      show_parcel_labels: stateObj.show_parcel_labels !== undefined ? Boolean(stateObj.show_parcel_labels) : true,
+      pinned_zones: Array.isArray(stateObj.pinned_zones) ? stateObj.pinned_zones : [],
+      last_view: (stateObj.last_view && typeof stateObj.last_view === 'object') ? stateObj.last_view : {},
+      device_id: this.deviceId,
+      updated_at: new Date().toISOString()
+    };
+
+    // Ultra-fast P2P Broadcast to other devices signed in with same account
+    if (this.supabaseChannel && this.isSupabaseSubscribed) {
+      try {
+        this.supabaseChannel.send({
+          type: 'broadcast',
+          event: 'agrigis_sync_packet',
+          payload: {
+            id: 'evt_gis_state_' + Date.now(),
+            type: 'GIS_USER_STATE_UPDATED',
+            payload: record,
+            sender: username,
+            timestamp: Date.now()
+          }
+        });
+      } catch (e) {}
+    }
+
+    const client = window.supabaseClient || (window.SupabaseConfig && SupabaseConfig.getClient());
+    if (!client || !this.isOnline) return { ok: false, reason: 'offline' };
+
+    try {
+      const { error } = await client
+        .from('gis_user_state')
+        .upsert(record, { onConflict: 'username' });
+
+      if (error) {
+        if (this.isGisTableMissingError(error)) {
+          this.gisUserStateTableMissing = true;
+          return { ok: false, reason: 'missing_table', error };
+        }
+        console.warn('⚠️ [AgriSync] Lỗi lưu gis_user_state:', error.message);
+        return { ok: false, reason: 'error', error };
+      }
+
+      this.gisUserStateTableMissing = false;
+      this.lastAppliedGisUserStateAt = Date.parse(record.updated_at) || Date.now();
+      return { ok: true, record };
+    } catch (err) {
+      return { ok: false, reason: 'exception', error: err };
+    }
+  },
+
+  handleRemoteGisUserStateChange(payload) {
+    const newRec = payload && payload.new;
+    const username = this.getCurrentUsername();
+    if (!newRec || !username) return;
+    if (newRec.username !== username) return;
+    if (newRec.device_id && newRec.device_id === this.deviceId) return;
+
+    const remoteTs = Date.parse(newRec.updated_at || '') || 0;
+    if (remoteTs && remoteTs <= this.lastAppliedGisUserStateAt) return;
+    this.lastAppliedGisUserStateAt = Math.max(this.lastAppliedGisUserStateAt, remoteTs);
+
+    if (window.AgriMap && typeof window.AgriMap.applyRemoteUserState === 'function') {
+      window.AgriMap.applyRemoteUserState(newRec);
+    }
+  },
+
+  async syncGisNow() {
+    if (!this.isOnline) {
+      this.showLiveToast('⚠️ Thiết bị đang ngoại tuyến (Offline). Dữ liệu bản đồ vẫn an toàn trên máy.');
+      return;
+    }
+    const dataStore = this.getDataStore();
+    if (!dataStore) {
+      this.showLiveToast('⚠️ Kho dữ liệu bản đồ chưa sẵn sàng, vui lòng tải lại trang.');
+      return;
+    }
+
+    this.showLiveToast('🔄 Đang đồng bộ Bản Đồ GIS với Supabase...');
+    const pullZonesRes = await this.pullGisZones(true);
+    if (!pullZonesRes.ok && pullZonesRes.reason === 'missing_table') {
+      this.showLiveToast('⚠️ Chưa tạo bảng gis_zones trên Supabase! Hãy chạy SQL tạo bảng trước.');
+      return;
+    }
+
+    const dirtyRecords = typeof dataStore.getDirtyGisZoneRecords === 'function'
+      ? dataStore.getDirtyGisZoneRecords()
+      : [];
+    let pushedCount = 0;
+    if (dirtyRecords.length > 0) {
+      const pushRes = await this.pushGisZonesToCloud(dirtyRecords, false);
+      if (!pushRes.ok && pushRes.reason !== 'missing_table') {
+        const errDetail = pushRes.error ? ` (${pushRes.error.code || pushRes.reason}: ${pushRes.error.message || ''})` : '';
+        this.showLiveToast(`⚠️ Đồng bộ bản đồ chưa hoàn tất${errDetail}. Dữ liệu vẫn an toàn trên máy.`);
+        return;
+      }
+      pushedCount = pushRes.count || 0;
+    }
+
+    await this.pullGisUserState(true);
+    if (window.AgriMap && typeof window.AgriMap.captureUserState === 'function') {
+      const state = window.AgriMap.captureUserState();
+      if (state) await this.pushGisUserState(state);
+    }
+
+    this.showLiveToast(`☁️ Đã đồng bộ bản đồ thành công! (Đẩy: ${pushedCount} vùng, Kéo: ${pullZonesRes.updatedZones?.length || 0} vùng)`);
   },
 
   handleRemoteSupplyChange(payload) {
@@ -685,60 +1015,110 @@ const AgriSync = {
         this.showLiveToast('🗑️ [Realtime] Toàn bộ dữ liệu thu mua vừa được làm sạch từ thiết bị khác.');
       }
     } else if (packet.type === 'ZONE_UPDATED') {
-      const { zoneName, geoJson, plots } = packet.payload || {};
-      if (geoJson && AgriData) {
-        AgriData.geoJson = geoJson;
-        localStorage.setItem('agrigis_custom_geojson', JSON.stringify(geoJson));
-      }
-      if (zoneName && Array.isArray(plots) && AgriData && AgriData.data) {
-        const otherPlots = AgriData.data.plots.filter(p => p.xu_dong.toLowerCase().trim() !== zoneName.toLowerCase().trim());
-        AgriData.data.plots = [...otherPlots, ...plots];
-        AgriData.recalculateFarmers();
-        AgriData.recalculateZones();
-        AgriData.recalculateKPIs();
-        AgriData.saveCustomRawData();
+      const { zoneRecord, zoneName, geoJson, plots } = packet.payload || {};
+      const dataStore = this.getDataStore();
+      if (zoneRecord && dataStore && typeof dataStore.mergeGisZones === 'function') {
+        dataStore.mergeGisZones([zoneRecord]);
+      } else {
+        if (geoJson && dataStore) {
+          dataStore.geoJson = geoJson;
+          localStorage.setItem('agrigis_custom_geojson', JSON.stringify(geoJson));
+        }
+        if (zoneName && Array.isArray(plots) && dataStore && dataStore.data) {
+          const otherPlots = dataStore.data.plots.filter(p => p.xu_dong.toLowerCase().trim() !== zoneName.toLowerCase().trim());
+          dataStore.data.plots = [...otherPlots, ...plots];
+          dataStore.recalculateFarmers();
+          dataStore.recalculateZones();
+          dataStore.recalculateKPIs();
+          dataStore.saveCustomRawData();
+        }
       }
 
-      // Re-render GIS Map & UI everywhere
-      if (window.AgriMap) {
-        AgriMap.renderGeoJSON();
-        AgriMap.renderZoneLabels();
+      // Re-render GIS Map & UI everywhere (preserving user zoom/viewport)
+      if (window.AgriMap && typeof window.AgriMap.refreshFromDataStore === 'function') {
+        window.AgriMap.refreshFromDataStore();
+      } else if (window.AgriMap) {
+        window.AgriMap.renderGeoJSON();
+        window.AgriMap.renderZoneLabels();
       }
-      if (window.AgriPlots && AgriPlots.render) AgriPlots.render();
-      if (window.AgriFarmers && AgriFarmers.render) AgriFarmers.render();
-      if (window.AgriAnalytics && AgriAnalytics.render) AgriAnalytics.render();
+      if (window.AgriPlots && typeof window.AgriPlots.render === 'function') window.AgriPlots.render();
+      if (window.AgriFarmers && typeof window.AgriFarmers.render === 'function') window.AgriFarmers.render();
+      if (window.AgriAnalytics && typeof window.AgriAnalytics.render === 'function') window.AgriAnalytics.render();
 
       if (!isLocalBroadcast) {
-        this.showLiveToast(`🌾 [Realtime] Xứ đồng "${zoneName || 'Mới'}" vừa được cập nhật ranh giới từ thiết bị khác!`);
+        const actor = zoneRecord?.updated_by || packet.sender || 'thiết bị khác';
+        this.showLiveToast(`🗺️ [Realtime] ${actor} vừa cập nhật vùng "${zoneName || zoneRecord?.name || 'Mới'}"!`);
       }
     } else if (packet.type === 'ZONE_DELETED') {
-      const { zoneName, geoJson } = packet.payload || {};
-      if (geoJson && AgriData) {
-        AgriData.geoJson = geoJson;
-        localStorage.setItem('agrigis_custom_geojson', JSON.stringify(geoJson));
-      }
-      if (zoneName && AgriData && AgriData.data) {
-        AgriData.data.plots = AgriData.data.plots.filter(p => p.xu_dong.toLowerCase().trim() !== zoneName.toLowerCase().trim());
-        AgriData.recalculateFarmers();
-        AgriData.recalculateZones();
-        AgriData.recalculateKPIs();
-        AgriData.saveCustomRawData();
+      const { zoneRecord, zoneName, geoJson } = packet.payload || {};
+      const dataStore = this.getDataStore();
+      if (zoneRecord && dataStore && typeof dataStore.mergeGisZones === 'function') {
+        dataStore.mergeGisZones([{ ...zoneRecord, is_deleted: true }]);
+      } else {
+        if (geoJson && dataStore) {
+          dataStore.geoJson = geoJson;
+          localStorage.setItem('agrigis_custom_geojson', JSON.stringify(geoJson));
+        }
+        if (zoneName && dataStore && dataStore.data) {
+          dataStore.data.plots = dataStore.data.plots.filter(p => p.xu_dong.toLowerCase().trim() !== zoneName.toLowerCase().trim());
+          dataStore.recalculateFarmers();
+          dataStore.recalculateZones();
+          dataStore.recalculateKPIs();
+          dataStore.saveCustomRawData();
+        }
       }
 
-      if (window.AgriMap) {
-        AgriMap.renderGeoJSON();
-        AgriMap.renderZoneLabels();
+      if (window.AgriMap && typeof window.AgriMap.refreshFromDataStore === 'function') {
+        window.AgriMap.refreshFromDataStore();
+      } else if (window.AgriMap) {
+        window.AgriMap.renderGeoJSON();
+        window.AgriMap.renderZoneLabels();
       }
-      if (window.AgriPlots && AgriPlots.render) AgriPlots.render();
-      if (window.AgriFarmers && AgriFarmers.render) AgriFarmers.render();
-      if (window.AgriAnalytics && AgriAnalytics.render) AgriAnalytics.render();
+      if (window.AgriPlots && typeof window.AgriPlots.render === 'function') window.AgriPlots.render();
+      if (window.AgriFarmers && typeof window.AgriFarmers.render === 'function') window.AgriFarmers.render();
+      if (window.AgriAnalytics && typeof window.AgriAnalytics.render === 'function') window.AgriAnalytics.render();
 
       if (!isLocalBroadcast) {
-        this.showLiveToast(`🗑️ [Realtime] Xứ đồng "${zoneName}" đã bị xóa khỏi hệ thống.`);
+        this.showLiveToast(`🗑️ [Realtime] Xứ đồng "${zoneName || zoneRecord?.name}" đã bị xóa khỏi hệ thống.`);
+      }
+    } else if (packet.type === 'GIS_ZONES_BATCH_UPDATED') {
+      const { zoneRecords } = packet.payload || {};
+      const dataStore = this.getDataStore();
+      if (Array.isArray(zoneRecords) && dataStore && typeof dataStore.mergeGisZones === 'function') {
+        const res = dataStore.mergeGisZones(zoneRecords);
+        if (res.changedLocal) {
+          if (window.AgriMap && typeof window.AgriMap.refreshFromDataStore === 'function') {
+            window.AgriMap.refreshFromDataStore();
+          }
+          if (window.AgriPlots && typeof window.AgriPlots.render === 'function') window.AgriPlots.render();
+          if (window.AgriFarmers && typeof window.AgriFarmers.render === 'function') window.AgriFarmers.render();
+          if (window.AgriAnalytics && typeof window.AgriAnalytics.render === 'function') window.AgriAnalytics.render();
+          if (!isLocalBroadcast) {
+            this.showLiveToast(`🗺️ [Realtime] Đã nhập & đồng bộ ${zoneRecords.length} vùng sản xuất mới!`);
+          }
+        }
+      }
+    } else if (packet.type === 'GIS_USER_STATE_UPDATED') {
+      const rec = packet.payload;
+      const username = this.getCurrentUsername();
+      if (rec && username && rec.username === username && rec.device_id !== this.deviceId) {
+        const remoteTs = Date.parse(rec.updated_at || '') || 0;
+        if (!remoteTs || remoteTs > this.lastAppliedGisUserStateAt) {
+          this.lastAppliedGisUserStateAt = Math.max(this.lastAppliedGisUserStateAt, remoteTs);
+          if (window.AgriMap && typeof window.AgriMap.applyRemoteUserState === 'function') {
+            window.AgriMap.applyRemoteUserState(rec);
+          }
+        }
       }
     } else if (packet.type === 'PLOT_UPDATED') {
-      if (window.AgriPlots && window.App.currentTab === 'tab-plots') AgriPlots.renderTable();
-      if (window.AgriMap && window.App.currentTab === 'tab-map') AgriMap.loadGeoJSON();
+      if (window.AgriPlots && window.App && window.App.currentTab === 'tab-plots') window.AgriPlots.renderTable();
+      if (window.AgriMap) {
+        if (typeof window.AgriMap.refreshFromDataStore === 'function') {
+          window.AgriMap.refreshFromDataStore();
+        } else if (typeof window.AgriMap.renderGeoJSON === 'function') {
+          window.AgriMap.renderGeoJSON(window.AgriMap.currentFilterType || 'all');
+        }
+      }
     } else if (packet.type === 'PAYMENT_UPDATED') {
       if (window.AgriServices && window.App.currentTab === 'tab-services') AgriServices.render();
       if (window.AgriAnalytics) AgriAnalytics.renderKPIs();
@@ -999,6 +1379,28 @@ const AgriSync = {
             if (!delRes.ok && delRes.reason !== 'missing_table') {
               const msg = String(delRes.error?.message || '');
               if (delRes.reason === 'offline' || msg.includes('fetch')) {
+                remainingItems.push(item);
+              }
+            }
+          }
+        } else if (item.type === 'ZONE_UPDATED' || item.type === 'ZONE_DELETED') {
+          const zRec = item.payload?.zoneRecord;
+          if (zRec && zRec.id) {
+            const pushRes = await this.pushGisZonesToCloud([zRec], false);
+            if (!pushRes.ok && pushRes.reason !== 'missing_table') {
+              const msg = String(pushRes.error?.message || '');
+              if (pushRes.reason === 'offline' || msg.includes('fetch') || msg.includes('Failed to fetch')) {
+                remainingItems.push(item);
+              }
+            }
+          }
+        } else if (item.type === 'GIS_ZONES_BATCH_UPDATED') {
+          const zRecs = item.payload?.zoneRecords;
+          if (Array.isArray(zRecs) && zRecs.length > 0) {
+            const pushRes = await this.pushGisZonesToCloud(zRecs, false);
+            if (!pushRes.ok && pushRes.reason !== 'missing_table') {
+              const msg = String(pushRes.error?.message || '');
+              if (pushRes.reason === 'offline' || msg.includes('fetch') || msg.includes('Failed to fetch')) {
                 remainingItems.push(item);
               }
             }

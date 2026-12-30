@@ -39,6 +39,7 @@ const AgriData = {
         this.ensureServiceItems();
         this.ensurePurchasingData();
         this.ensureSupplyData();
+        this.ensureGisIds();
         this.recalculateKPIs();
         this.isLoaded = true;
         console.log('AgriData loaded from embedded storage:', {
@@ -69,6 +70,7 @@ const AgriData = {
       this.ensureServiceItems();
       this.ensurePurchasingData();
       this.ensureSupplyData();
+      this.ensureGisIds();
       this.recalculateKPIs();
       this.isLoaded = true;
       console.log('AgriData loaded via fetch:', {
@@ -1046,16 +1048,346 @@ const AgriData = {
     };
   },
 
+  // =========================================================================
+  // GIS ZONES CANONICAL IDs, CLOUD RECORD BUILDER & SMART MERGE
+  // =========================================================================
+  getZoneCanonicalId(featureOrName) {
+    if (featureOrName && typeof featureOrName === 'object') {
+      if (featureOrName.id && String(featureOrName.id).trim()) {
+        return String(featureOrName.id).trim();
+      }
+      featureOrName = featureOrName.properties && featureOrName.properties.name;
+    }
+    const raw = String(featureOrName || '').trim();
+    if (!raw) return 'zone_unnamed';
+    const slug = raw
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/đ/g, 'd')
+      .replace(/Đ/g, 'D')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '_')
+      .replace(/^_|_$/g, '');
+    return 'zone_' + (slug || 'unnamed');
+  },
+
+  ensureGisIds() {
+    if (this.geoJson && Array.isArray(this.geoJson.features)) {
+      this.geoJson.features.forEach(f => {
+        if (!f) return;
+        f.id = this.getZoneCanonicalId(f);
+      });
+    }
+    if (this.data && (!this.data.gis_deleted_zones || typeof this.data.gis_deleted_zones !== 'object')) {
+      this.data.gis_deleted_zones = {};
+    }
+  },
+
+  getCurrentActorLabel() {
+    const auth = (typeof AgriAuth !== 'undefined' && AgriAuth) || (typeof window !== 'undefined' && window.AgriAuth);
+    if (auth && auth.currentUser) {
+      const u = auth.currentUser;
+      return `${u.fullname || u.username} (@${u.username})`;
+    }
+    return 'Hệ thống';
+  },
+
+  buildGisZoneRecord(feature, plots = null, isDeleted = false) {
+    if (!feature) return null;
+    const props = feature.properties || {};
+    const name = String(props.name || '').trim() || 'Chưa đặt tên';
+    const id = this.getZoneCanonicalId(feature);
+    const zonePlots = Array.isArray(plots)
+      ? plots
+      : (isDeleted ? [] : this.findPlotsByZone(name));
+    return {
+      id,
+      name,
+      properties: JSON.parse(JSON.stringify(props)),
+      geometry: feature.geometry ? JSON.parse(JSON.stringify(feature.geometry)) : { type: 'Polygon', coordinates: [] },
+      plots: JSON.parse(JSON.stringify(zonePlots || [])),
+      is_deleted: Boolean(isDeleted),
+      updated_by: props.updated_by || this.getCurrentActorLabel(),
+      updated_at: props.updated_at || new Date().toISOString()
+    };
+  },
+
+  getDirtyGisZoneRecords() {
+    this.ensureGisIds();
+    const records = [];
+    const features = (this.geoJson && Array.isArray(this.geoJson.features)) ? this.geoJson.features : [];
+    const baseFeatures = (typeof window !== 'undefined' && window.AGRI_GEOJSON_DATA && Array.isArray(window.AGRI_GEOJSON_DATA.features))
+      ? window.AGRI_GEOJSON_DATA.features
+      : [];
+    const baseMap = new Map();
+    baseFeatures.forEach(bf => {
+      const bid = this.getZoneCanonicalId(bf);
+      baseMap.set(bid, bf);
+    });
+
+    features.forEach(f => {
+      if (!f || !f.properties) return;
+      const id = this.getZoneCanonicalId(f);
+      const base = baseMap.get(id);
+      const hasTimestamp = Boolean(f.properties.updated_at);
+      const isNew = !base;
+      const geomChanged = base && JSON.stringify(base.geometry) !== JSON.stringify(f.geometry);
+      const propsChanged = base && (
+        (base.properties?.name || '') !== (f.properties?.name || '') ||
+        Number(base.properties?.tong_dt || 0) !== Number(f.properties?.tong_dt || 0) ||
+        Number(base.properties?.so_thua || 0) !== Number(f.properties?.so_thua || 0)
+      );
+      if (hasTimestamp || isNew || geomChanged || propsChanged) {
+        const rec = this.buildGisZoneRecord(f);
+        if (rec) records.push(rec);
+      }
+    });
+
+    const tombstones = (this.data && this.data.gis_deleted_zones) || {};
+    Object.values(tombstones).forEach(ts => {
+      if (!ts || !ts.id) return;
+      records.push({
+        id: String(ts.id),
+        name: String(ts.name || ts.id),
+        properties: { name: ts.name || ts.id, updated_at: ts.updated_at, updated_by: ts.updated_by || 'Hệ thống' },
+        geometry: ts.geometry || { type: 'Polygon', coordinates: [] },
+        plots: [],
+        is_deleted: true,
+        updated_by: ts.updated_by || 'Hệ thống',
+        updated_at: ts.updated_at || new Date().toISOString()
+      });
+    });
+
+    return records;
+  },
+
+  mergeGisZones(remoteRecords) {
+    if (!Array.isArray(remoteRecords) || remoteRecords.length === 0) {
+      return { changedLocal: false, updatedZones: [] };
+    }
+    this.ensureGisIds();
+    if (!this.geoJson) this.geoJson = { type: 'FeatureCollection', features: [] };
+    if (!Array.isArray(this.geoJson.features)) this.geoJson.features = [];
+    if (!this.data) this.data = {};
+    if (!Array.isArray(this.data.plots)) this.data.plots = [];
+    if (!this.data.gis_deleted_zones || typeof this.data.gis_deleted_zones !== 'object') {
+      this.data.gis_deleted_zones = {};
+    }
+
+    const parseTs = (val) => {
+      if (!val) return 0;
+      const t = Date.parse(val);
+      return isFinite(t) ? t : 0;
+    };
+
+    let changedLocal = false;
+    const updatedZones = [];
+
+    remoteRecords.forEach(r => {
+      if (!r || (!r.id && !r.name)) return;
+      const recId = String(r.id || this.getZoneCanonicalId(r.name)).trim();
+      const recName = String(r.name || (r.properties && r.properties.name) || '').trim();
+      const normName = recName.toLowerCase();
+      const rTs = parseTs(r.updated_at);
+
+      const fIdx = this.geoJson.features.findIndex(f => {
+        if (!f) return false;
+        const fid = this.getZoneCanonicalId(f);
+        const fname = String(f.properties?.name || '').toLowerCase().trim();
+        return fid === recId || (normName && fname === normName);
+      });
+
+      const localFeature = fIdx >= 0 ? this.geoJson.features[fIdx] : null;
+      const localTs = parseTs(localFeature?.properties?.updated_at);
+      const localTomb = this.data.gis_deleted_zones[recId];
+      const localTombTs = parseTs(localTomb?.updated_at);
+
+      if (r.is_deleted) {
+        if (localTs > rTs) return; // local edit is newer than remote delete
+        if (localTomb && localTombTs >= rTs && fIdx === -1) return;
+        if (fIdx >= 0) {
+          this.geoJson.features.splice(fIdx, 1);
+          changedLocal = true;
+        }
+        const beforePlots = this.data.plots.length;
+        if (normName) {
+          this.data.plots = this.data.plots.filter(p => String(p.xu_dong || '').toLowerCase().trim() !== normName);
+        }
+        if (this.data.plots.length !== beforePlots) changedLocal = true;
+        this.data.gis_deleted_zones[recId] = {
+          id: recId,
+          name: recName,
+          geometry: r.geometry || localFeature?.geometry || { type: 'Polygon', coordinates: [] },
+          updated_by: r.updated_by || 'Hệ thống',
+          updated_at: r.updated_at || new Date().toISOString()
+        };
+        updatedZones.push(recName || recId);
+        return;
+      }
+
+      // Remote upsert (not deleted)
+      if (localTomb && localTombTs > rTs) return; // local delete is newer
+      if (localFeature && rTs <= localTs) return; // local version is equal or newer
+
+      const mergedProps = {
+        ...(r.properties && typeof r.properties === 'object' ? JSON.parse(JSON.stringify(r.properties)) : {}),
+        name: recName || (localFeature?.properties?.name) || 'Chưa đặt tên',
+        updated_at: r.updated_at || new Date().toISOString(),
+        updated_by: r.updated_by || 'Hệ thống'
+      };
+      const newFeature = {
+        type: 'Feature',
+        id: recId,
+        properties: mergedProps,
+        geometry: r.geometry ? JSON.parse(JSON.stringify(r.geometry)) : (localFeature?.geometry || { type: 'Polygon', coordinates: [] })
+      };
+
+      if (fIdx >= 0) {
+        this.geoJson.features[fIdx] = newFeature;
+      } else {
+        this.geoJson.features.unshift(newFeature);
+      }
+
+      if (this.data.gis_deleted_zones[recId]) {
+        delete this.data.gis_deleted_zones[recId];
+      }
+
+      if (Array.isArray(r.plots)) {
+        const oldNameNorm = String(localFeature?.properties?.name || recName).toLowerCase().trim();
+        this.data.plots = this.data.plots.filter(p => {
+          const pn = String(p.xu_dong || '').toLowerCase().trim();
+          return pn !== normName && pn !== oldNameNorm;
+        });
+        if (r.plots.length > 0) {
+          this.data.plots.push(...JSON.parse(JSON.stringify(r.plots)));
+        }
+      }
+
+      changedLocal = true;
+      updatedZones.push(mergedProps.name);
+    });
+
+    if (changedLocal) {
+      this.recalculateFarmers();
+      this.recalculateZones();
+      this.recalculateKPIs();
+      try {
+        localStorage.setItem('agrigis_custom_geojson', JSON.stringify(this.geoJson));
+      } catch (e) {}
+      this.saveCustomRawData();
+    }
+
+    return { changedLocal, updatedZones };
+  },
+
+  syncZonePlotsByName(zoneName) {
+    if (!zoneName) return null;
+    this.ensureGisIds();
+    const norm = String(zoneName).toLowerCase().trim();
+    if (!this.geoJson || !Array.isArray(this.geoJson.features)) return null;
+    const f = this.geoJson.features.find(item => String(item?.properties?.name || '').toLowerCase().trim() === norm);
+    if (!f) return null;
+
+    const zonePlots = this.findPlotsByZone(zoneName);
+    const totalArea = zonePlots.reduce((s, p) => s + (parseFloat(p.tong_dt) || 0), 0);
+    const totalQ1 = zonePlots.reduce((s, p) => s + (parseFloat(p.quy_1) || 0), 0);
+    const totalQ2 = zonePlots.reduce((s, p) => s + (parseFloat(p.quy_2) || 0), 0);
+    const uniqueFarmers = new Set(zonePlots.map(p => (p.ho_sx || '').trim().toLowerCase()).filter(Boolean)).size;
+    const uniqueOwners = new Set(zonePlots.map(p => (p.chu_ruong || '').trim().toLowerCase()).filter(Boolean)).size;
+
+    f.id = this.getZoneCanonicalId(f);
+    if (zonePlots.length > 0) {
+      f.properties.tong_dt = totalArea;
+      f.properties.dt_ha = Number((totalArea / 10000).toFixed(2));
+      f.properties.quy_1 = totalQ1;
+      f.properties.quy_2 = totalQ2;
+      f.properties.so_thua = zonePlots.length;
+      f.properties.so_ho = uniqueFarmers || 1;
+      f.properties.so_chu = uniqueOwners || 1;
+    } else {
+      f.properties.so_thua = 0;
+      f.properties.so_ho = 0;
+    }
+    f.properties.updated_at = new Date().toISOString();
+    f.properties.updated_by = this.getCurrentActorLabel();
+
+    try {
+      localStorage.setItem('agrigis_custom_geojson', JSON.stringify(this.geoJson));
+    } catch (e) {}
+
+    const zoneRecord = this.buildGisZoneRecord(f, zonePlots, false);
+    if (window.AgriSync && typeof AgriSync.broadcastEvent === 'function' && zoneRecord) {
+      AgriSync.broadcastEvent('ZONE_UPDATED', {
+        zoneRecord,
+        zoneName: f.properties.name,
+        plots: zonePlots,
+        timestamp: Date.now()
+      });
+    }
+    return zoneRecord;
+  },
+
+  syncImportedZones(newFeatures) {
+    if (!Array.isArray(newFeatures) || newFeatures.length === 0) return [];
+    this.ensureGisIds();
+    const nowIso = new Date().toISOString();
+    const actor = this.getCurrentActorLabel();
+    const zoneRecords = [];
+
+    newFeatures.forEach(f => {
+      if (!f) return;
+      if (!f.properties) f.properties = {};
+      f.id = this.getZoneCanonicalId(f);
+      f.properties.updated_at = nowIso;
+      f.properties.updated_by = actor;
+      const rec = this.buildGisZoneRecord(f, [], false);
+      if (rec) zoneRecords.push(rec);
+    });
+
+    try {
+      localStorage.setItem('agrigis_custom_geojson', JSON.stringify(this.geoJson));
+    } catch (e) {}
+    this.saveCustomRawData();
+
+    if (window.AgriSync && typeof AgriSync.broadcastEvent === 'function' && zoneRecords.length > 0) {
+      AgriSync.broadcastEvent('GIS_ZONES_BATCH_UPDATED', {
+        zoneRecords,
+        timestamp: Date.now()
+      });
+    }
+    return zoneRecords;
+  },
+
   // Save current state to localStorage and re-sync metrics
   syncAndPersist(newGeoJSON, zoneName, zonePlots) {
     if (newGeoJSON) {
       this.geoJson = newGeoJSON;
-      localStorage.setItem('agrigis_custom_geojson', JSON.stringify(this.geoJson));
+    }
+    this.ensureGisIds();
+
+    const nowIso = new Date().toISOString();
+    const actor = this.getCurrentActorLabel();
+    const norm = String(zoneName || '').toLowerCase().trim();
+    let targetFeature = null;
+    if (this.geoJson && Array.isArray(this.geoJson.features) && norm) {
+      targetFeature = this.geoJson.features.find(f => String(f?.properties?.name || '').toLowerCase().trim() === norm);
+      if (targetFeature) {
+        if (!targetFeature.properties) targetFeature.properties = {};
+        targetFeature.id = this.getZoneCanonicalId(targetFeature);
+        targetFeature.properties.updated_at = nowIso;
+        targetFeature.properties.updated_by = actor;
+      }
+    }
+
+    if (this.geoJson) {
+      try {
+        localStorage.setItem('agrigis_custom_geojson', JSON.stringify(this.geoJson));
+      } catch (e) {}
     }
 
     if (zoneName && Array.isArray(zonePlots)) {
       // 1. Remove old plots for this zone and add updated plots
-      const otherPlots = this.data.plots.filter(p => p.xu_dong.toLowerCase().trim() !== zoneName.toLowerCase().trim());
+      const otherPlots = this.data.plots.filter(p => p.xu_dong.toLowerCase().trim() !== norm);
       this.data.plots = [...otherPlots, ...zonePlots];
 
       // 2. Re-calculate Farmers summary
@@ -1068,14 +1400,20 @@ const AgriData = {
       this.recalculateKPIs();
 
       // 5. Persist to localStorage
-      localStorage.setItem('agrigis_custom_raw_data', JSON.stringify(this.data));
+      this.saveCustomRawData();
     }
 
-    // 6. Broadcast Realtime Event to all other devices & cloud
+    const zoneRecord = targetFeature ? this.buildGisZoneRecord(targetFeature, zonePlots, false) : null;
+    if (zoneRecord && this.data && this.data.gis_deleted_zones && this.data.gis_deleted_zones[zoneRecord.id]) {
+      delete this.data.gis_deleted_zones[zoneRecord.id];
+      this.saveCustomRawData();
+    }
+
+    // 6. Broadcast lightweight per-zone record to all other devices & Supabase Cloud
     if (window.AgriSync && AgriSync.broadcastEvent) {
       AgriSync.broadcastEvent('ZONE_UPDATED', {
+        zoneRecord,
         zoneName: zoneName,
-        geoJson: this.geoJson,
         plots: zonePlots,
         timestamp: Date.now()
       });
@@ -1091,14 +1429,53 @@ const AgriData = {
   // Delete a zone and its plots
   deleteZoneAndPlots(zoneName) {
     if (!zoneName) return;
-    
+    this.ensureGisIds();
+    const norm = String(zoneName).toLowerCase().trim();
+    const nowIso = new Date().toISOString();
+    const actor = this.getCurrentActorLabel();
+
+    // 0. Capture canonical ID & geometry BEFORE deleting for soft-delete tombstone
+    let deletedFeature = null;
+    if (this.geoJson && Array.isArray(this.geoJson.features)) {
+      deletedFeature = this.geoJson.features.find(f => String(f?.properties?.name || '').toLowerCase().trim() === norm) || null;
+    }
+    const deletedId = deletedFeature ? this.getZoneCanonicalId(deletedFeature) : this.getZoneCanonicalId(zoneName);
+    const tombstoneRecord = {
+      id: deletedId,
+      name: deletedFeature?.properties?.name || zoneName,
+      properties: {
+        ...(deletedFeature?.properties || {}),
+        name: deletedFeature?.properties?.name || zoneName,
+        updated_at: nowIso,
+        updated_by: actor
+      },
+      geometry: deletedFeature?.geometry ? JSON.parse(JSON.stringify(deletedFeature.geometry)) : { type: 'Polygon', coordinates: [] },
+      plots: [],
+      is_deleted: true,
+      updated_by: actor,
+      updated_at: nowIso
+    };
+
+    if (!this.data.gis_deleted_zones || typeof this.data.gis_deleted_zones !== 'object') {
+      this.data.gis_deleted_zones = {};
+    }
+    this.data.gis_deleted_zones[deletedId] = {
+      id: deletedId,
+      name: tombstoneRecord.name,
+      geometry: tombstoneRecord.geometry,
+      updated_by: actor,
+      updated_at: nowIso
+    };
+
     // 1. Remove from plots
-    this.data.plots = this.data.plots.filter(p => p.xu_dong.toLowerCase().trim() !== zoneName.toLowerCase().trim());
+    this.data.plots = this.data.plots.filter(p => p.xu_dong.toLowerCase().trim() !== norm);
 
     // 2. Remove from geoJson
     if (this.geoJson && this.geoJson.features) {
-      this.geoJson.features = this.geoJson.features.filter(f => f.properties.name.toLowerCase().trim() !== zoneName.toLowerCase().trim());
-      localStorage.setItem('agrigis_custom_geojson', JSON.stringify(this.geoJson));
+      this.geoJson.features = this.geoJson.features.filter(f => f.properties.name.toLowerCase().trim() !== norm);
+      try {
+        localStorage.setItem('agrigis_custom_geojson', JSON.stringify(this.geoJson));
+      } catch (e) {}
     }
 
     // 3. Recalculate
@@ -1109,11 +1486,11 @@ const AgriData = {
     // 4. Persist
     this.saveCustomRawData();
 
-    // 5. Broadcast deletion to all devices
+    // 5. Broadcast deletion tombstone to all devices & Supabase Cloud
     if (window.AgriSync && AgriSync.broadcastEvent) {
       AgriSync.broadcastEvent('ZONE_DELETED', {
-        zoneName: zoneName,
-        geoJson: this.geoJson,
+        zoneRecord: tombstoneRecord,
+        zoneName: tombstoneRecord.name,
         timestamp: Date.now()
       });
     }
@@ -1332,6 +1709,9 @@ const AgriData = {
     this.recalculateZones();
     this.recalculateKPIs();
     this.persist();
+    if (newPlot.xu_dong) {
+      this.syncZonePlotsByName(newPlot.xu_dong);
+    }
     return newPlot;
   },
 
@@ -1339,6 +1719,7 @@ const AgriData = {
     const idx = this.data.plots.findIndex(p => p.id === plotId || p.stt === String(plotId));
     if (idx === -1) return false;
     const existing = this.data.plots[idx];
+    const oldZoneName = existing.xu_dong;
     const isRented = updatedObj.is_rented !== undefined 
       ? Boolean(updatedObj.is_rented) 
       : (updatedObj.ho_sx && updatedObj.chu_ruong && updatedObj.ho_sx.trim().toLowerCase() !== updatedObj.chu_ruong.trim().toLowerCase());
@@ -1357,10 +1738,19 @@ const AgriData = {
     this.recalculateZones();
     this.recalculateKPIs();
     this.persist();
+    const newZoneName = this.data.plots[idx].xu_dong;
+    if (oldZoneName && oldZoneName !== newZoneName) {
+      this.syncZonePlotsByName(oldZoneName);
+    }
+    if (newZoneName) {
+      this.syncZonePlotsByName(newZoneName);
+    }
     return true;
   },
 
   deletePlot(plotId) {
+    const target = this.data.plots.find(p => p.id === plotId || p.stt === String(plotId));
+    const oldZoneName = target ? target.xu_dong : null;
     const initialLen = this.data.plots.length;
     this.data.plots = this.data.plots.filter(p => p.id !== plotId && p.stt !== String(plotId));
     if (this.data.plots.length !== initialLen) {
@@ -1368,6 +1758,9 @@ const AgriData = {
       this.recalculateZones();
       this.recalculateKPIs();
       this.persist();
+      if (oldZoneName) {
+        this.syncZonePlotsByName(oldZoneName);
+      }
       return true;
     }
     return false;
