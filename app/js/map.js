@@ -20,6 +20,12 @@ const AgriMap = {
   showZoneLabels: true,
   showParcelLabels: true,
   currentFilterType: 'all',
+  currentThemeLayer: 'area', // 'area' | 'supplies' | 'fund' | 'purchasing'
+  highlightedFarmerName: null,
+  quickVertexEditMode: false,
+  vertexHistory: [],
+  midpointMarkers: [],
+  searchDebounceTimer: null,
   pinnedZones: [],
   isApplyingRemoteState: false,
   pendingRemoteUserState: null,
@@ -199,6 +205,7 @@ const AgriMap = {
     this.renderZoneLabels();
 
     // 6. Setup Map Interaction Events
+    this.renderLegend();
     this.setupMapClickEvents();
     this.bindUIEvents();
 
@@ -236,6 +243,149 @@ const AgriMap = {
   // 1. GEOJSON RENDERING & LAYER MANAGEMENT
   // =========================================================================
 
+  // =========================================================================
+  // 1.1. THEMATIC LAYERS (4 GÓC NHÌN NGHIỆP VỤ HTX) & DYNAMIC LEGEND
+  // =========================================================================
+  normalizeSearchText(str) {
+    if (!str) return '';
+    return String(str)
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/đ/g, 'd')
+      .replace(/Đ/g, 'D')
+      .toLowerCase()
+      .trim();
+  },
+
+  getSupplyZoneStatusMap() {
+    const map = new Map();
+    const dataStore = (typeof AgriData !== 'undefined' && AgriData) || (typeof window !== 'undefined' && window.AgriData);
+    if (!dataStore || typeof dataStore.getSupplyCampaigns !== 'function') return map;
+    const campaigns = dataStore.getSupplyCampaigns() || [];
+    campaigns.forEach(camp => {
+      const rows = Array.isArray(camp.rows) ? camp.rows : [];
+      const dist = (camp.distributions && typeof camp.distributions === 'object') ? camp.distributions : {};
+      rows.forEach(row => {
+        const key = this.normalizeSearchText(row.xu_dong);
+        if (!key) return;
+        const entry = map.get(key) || { total: 0, received: 0, pct: 0 };
+        entry.total += 1;
+        if (dist[row.id] && dist[row.id].status === 'received') {
+          entry.received += 1;
+        }
+        entry.pct = entry.total > 0 ? Math.round((entry.received / entry.total) * 100) : 0;
+        map.set(key, entry);
+      });
+    });
+    return map;
+  },
+
+  getPurchasingZoneSet() {
+    const set = new Set();
+    const dataStore = (typeof AgriData !== 'undefined' && AgriData) || (typeof window !== 'undefined' && window.AgriData);
+    const sessions = (dataStore && dataStore.data && Array.isArray(dataStore.data.purchasing_sessions))
+      ? dataStore.data.purchasing_sessions
+      : [];
+    sessions.forEach(s => {
+      const key = this.normalizeSearchText(s.xu_dong);
+      if (key) set.add(key);
+    });
+    return set;
+  },
+
+  getZoneThemeColor(feature) {
+    const props = (feature && feature.properties) || {};
+    const area = parseFloat(props.tong_dt) || 0;
+    const zoneNorm = this.normalizeSearchText(props.name);
+
+    if (this.currentThemeLayer === 'supplies') {
+      const statusMap = this._cachedSupplyStatusMap || this.getSupplyZoneStatusMap();
+      let st = statusMap.get(zoneNorm);
+      if (!st && zoneNorm) {
+        for (const [k, v] of statusMap.entries()) {
+          if (k === zoneNorm || k.startsWith(zoneNorm + ' ') || zoneNorm.startsWith(k + ' ')) {
+            st = st ? { total: st.total + v.total, received: st.received + v.received, pct: 0 } : { ...v };
+          }
+        }
+        if (st) st.pct = st.total > 0 ? Math.round((st.received / st.total) * 100) : 0;
+      }
+      if (!st || st.total === 0) return '#94a3b8'; // Chưa có đợt cấp phát
+      if (st.pct >= 100) return '#059669'; // Đã phát đủ
+      if (st.pct > 0) return '#f59e0b'; // Đang phát dở
+      return '#ef4444'; // Chưa phát
+    }
+
+    if (this.currentThemeLayer === 'fund') {
+      if (this.zoneHasRentedPlots(props.name)) return '#7c3aed'; // Có thửa thuê / tích tụ
+      const q1 = parseFloat(props.quy_1) || 0;
+      const q2 = parseFloat(props.quy_2) || 0;
+      if (q2 > q1 && q2 > 0) return '#0284c7'; // Chủ yếu Quỹ 2
+      return '#10b981'; // Chủ yếu Quỹ 1
+    }
+
+    if (this.currentThemeLayer === 'purchasing') {
+      const pSet = this._cachedPurchasingZoneSet || this.getPurchasingZoneSet();
+      if (pSet.has(zoneNorm)) return '#d97706'; // Đã có phiên cân thu mua
+      return '#94a3b8'; // Chưa cân thu mua
+    }
+
+    return this.getZoneColor(area);
+  },
+
+  setThemeLayer(themeName) {
+    if (!['area', 'supplies', 'fund', 'purchasing'].includes(themeName)) return;
+    this.currentThemeLayer = themeName;
+    if (typeof document !== 'undefined' && document.querySelectorAll) {
+      document.querySelectorAll('.theme-layer-card').forEach(card => {
+        card.classList.toggle('active', card.dataset.theme === themeName);
+      });
+    }
+    this.renderGeoJSON(this.currentFilterType || 'all');
+    this.renderLegend();
+    this.scheduleUserStateSync(true);
+  },
+
+  renderLegend() {
+    const el = document.getElementById('map-legend');
+    if (!el) return;
+    const legends = {
+      area: [
+        { color: '#059669', label: '> 2.0 ha' },
+        { color: '#3b82f6', label: '1 - 2 ha' },
+        { color: '#f59e0b', label: '< 1 ha' }
+      ],
+      supplies: [
+        { color: '#059669', label: 'Đủ 100%' },
+        { color: '#f59e0b', label: 'Đang phát' },
+        { color: '#ef4444', label: 'Chưa phát' },
+        { color: '#94a3b8', label: 'Không áp dụng' }
+      ],
+      fund: [
+        { color: '#7c3aed', label: 'Có thuê/tích tụ' },
+        { color: '#10b981', label: 'Quỹ 1' },
+        { color: '#0284c7', label: 'Quỹ 2' }
+      ],
+      purchasing: [
+        { color: '#d97706', label: 'Đã cân lúa' },
+        { color: '#94a3b8', label: 'Chưa cân' }
+      ]
+    };
+    const items = legends[this.currentThemeLayer] || legends.area;
+    el.innerHTML = items.map(it =>
+      `<div class="legend-item"><span class="legend-color" style="background:${it.color};"></span> ${it.label}</div>`
+    ).join('');
+  },
+
+  getFarmerZoneSet(farmerName) {
+    const set = new Set();
+    if (!farmerName || typeof AgriData === 'undefined' || !AgriData.findPlotsByFarmer) return set;
+    const plots = AgriData.findPlotsByFarmer(farmerName) || [];
+    plots.forEach(p => {
+      if (p.xu_dong) set.add(this.normalizeSearchText(p.xu_dong));
+    });
+    return set;
+  },
+
   getZoneColor(areaM2) {
     if (areaM2 >= 20000) return '#059669'; // Emerald (> 2 ha)
     if (areaM2 >= 10000) return '#3b82f6'; // Blue (1 - 2 ha)
@@ -243,14 +393,36 @@ const AgriMap = {
   },
 
   zoneStyle(feature) {
-    const area = feature.properties.tong_dt || 0;
+    const color = AgriMap.getZoneThemeColor(feature);
+    if (AgriMap.highlightedFarmerName) {
+      const fZones = AgriMap._cachedFarmerZoneSet || AgriMap.getFarmerZoneSet(AgriMap.highlightedFarmerName);
+      const isMatch = fZones.has(AgriMap.normalizeSearchText(feature?.properties?.name));
+      if (isMatch) {
+        return {
+          fillColor: '#6366f1',
+          weight: 3,
+          opacity: 1,
+          color: '#facc15',
+          dashArray: '',
+          fillOpacity: 0.45
+        };
+      }
+      return {
+        fillColor: color,
+        weight: 1,
+        opacity: 0.25,
+        color: '#cbd5e1',
+        dashArray: '2',
+        fillOpacity: 0.06
+      };
+    }
     return {
-      fillColor: AgriMap.getZoneColor(area),
+      fillColor: color,
       weight: 1.5,
       opacity: 0.85,
       color: '#ffffff',
       dashArray: '2',
-      fillOpacity: 0.30
+      fillOpacity: 0.34
     };
   },
 
@@ -334,7 +506,8 @@ const AgriMap = {
         lat: Number(center.lat.toFixed(6)),
         lng: Number(center.lng.toFixed(6)),
         zoom: this.map.getZoom(),
-        selected_zone: this.selectedFeature?.properties?.name || null
+        selected_zone: this.selectedFeature?.properties?.name || null,
+        theme_layer: this.currentThemeLayer || 'area'
       }
     };
   },
@@ -420,8 +593,16 @@ const AgriMap = {
         this.renderGeoJSON(state.filter_type);
       }
 
-      // 5. Viewport position & selected zone
+      // 5. Viewport position, thematic layer & selected zone
       const lv = state.last_view;
+      if (lv && lv.theme_layer && lv.theme_layer !== this.currentThemeLayer && ['area', 'supplies', 'fund', 'purchasing'].includes(lv.theme_layer)) {
+        this.currentThemeLayer = lv.theme_layer;
+        document.querySelectorAll('.theme-layer-card').forEach(card => {
+          card.classList.toggle('active', card.dataset.theme === lv.theme_layer);
+        });
+        this.renderGeoJSON(this.currentFilterType || 'all');
+        this.renderLegend();
+      }
       if (lv && typeof lv.lat === 'number' && typeof lv.lng === 'number' && typeof lv.zoom === 'number') {
         const cur = this.map.getCenter();
         const moved = Math.abs(cur.lat - lv.lat) > 0.00005 || Math.abs(cur.lng - lv.lng) > 0.00005 || this.map.getZoom() !== lv.zoom;
@@ -475,6 +656,9 @@ const AgriMap = {
     if (!geoData) return;
 
     this.updateZoneCountChip();
+    this._cachedSupplyStatusMap = this.getSupplyZoneStatusMap();
+    this._cachedPurchasingZoneSet = this.getPurchasingZoneSet();
+    this._cachedFarmerZoneSet = this.highlightedFarmerName ? this.getFarmerZoneSet(this.highlightedFarmerName) : null;
 
     this.geoJsonLayer = L.geoJSON(geoData, {
       filter: (feature) => {
@@ -597,8 +781,12 @@ const AgriMap = {
       const pMinLat = maxLat - (row + 1) * cellH + cellH * 0.04;
       const pMaxLat = maxLat - row * cellH - cellH * 0.04;
 
-      const centerLat = (pMinLat + pMaxLat) / 2;
-      const centerLng = (pMinLng + pMaxLng) / 2;
+      const hasRealCoords = p.lat != null && p.lng != null &&
+        isFinite(Number(p.lat)) && isFinite(Number(p.lng)) &&
+        Math.abs(Number(p.lat)) > 0.1 && Math.abs(Number(p.lng)) > 0.1;
+
+      const centerLat = hasRealCoords ? Number(p.lat) : (pMinLat + pMaxLat) / 2;
+      const centerLng = hasRealCoords ? Number(p.lng) : (pMinLng + pMaxLng) / 2;
 
       const parcelPolyCoords = [
         [pMinLat, pMinLng],
@@ -651,11 +839,14 @@ const AgriMap = {
           </div>
           <div style="display: flex; gap: 4px; flex-wrap: wrap;">
             <button class="btn btn-sm btn-emerald" style="flex: 1; padding: 5px 6px; font-size: 11px; font-weight: 700;" onclick="App.switchTab('tab-purchasing'); if(window.AgriPurchasing) AgriPurchasing.openNewSessionModalWithPlot('${p.id}');">
-              ⚖️ Cân Lúa Thửa Này
+              ⚖️ Cân Lúa
+            </button>
+            <button class="btn btn-sm btn-outline" style="flex: 1; padding: 5px 6px; font-size: 11px; font-weight: 700; color: #059669;" onclick="App.switchTab('tab-supplies'); if(window.AgriSupplies && AgriSupplies.selectFarmer) AgriSupplies.selectFarmer('${String(p.ho_sx || '').replace(/'/g, "\\'")}');">
+              📦 Phát Vật Tư
             </button>
             ${p.dien_thoai ? `
               <a href="tel:${p.dien_thoai}" class="btn btn-sm btn-outline" style="padding: 5px 8px; font-size: 11px; color: #0284c7; text-decoration: none; display: inline-flex; align-items: center; gap: 2px;">
-                📞 Gọi Hộ SX
+                📞 Gọi
               </a>
             ` : ''}
           </div>
@@ -944,6 +1135,13 @@ const AgriMap = {
     }
 
     this.renderSheetFarmers('');
+
+    // Toggle 1-tap quick boundary edit button based on RBAC permission
+    const quickEditBtn = document.getElementById('sheet-quick-boundary-btn');
+    if (quickEditBtn) {
+      const canEditMap = window.AgriAuth ? AgriAuth.canEdit('map') : true;
+      quickEditBtn.style.display = canEditMap ? 'inline-flex' : 'none';
+    }
 
     sheet.classList.add('open');
     if (window.lucide) lucide.createIcons();
@@ -1243,9 +1441,118 @@ const AgriMap = {
   clearDrawingOverlays() {
     this.drawMarkers.forEach(m => this.map.removeLayer(m));
     this.drawMarkers = [];
+    if (Array.isArray(this.midpointMarkers)) {
+      this.midpointMarkers.forEach(m => { try { this.map.removeLayer(m); } catch (e) {} });
+      this.midpointMarkers = [];
+    }
     this.drawPoints = [];
     if (this.tempPolygon) { this.map.removeLayer(this.tempPolygon); this.tempPolygon = null; }
     if (this.tempPolyline) { this.map.removeLayer(this.tempPolyline); this.tempPolyline = null; }
+    const undoBtn = document.getElementById('btn-draw-undo');
+    const gpsBtn = document.getElementById('btn-draw-gps');
+    if (undoBtn) undoBtn.style.display = 'none';
+    if (gpsBtn) gpsBtn.style.display = 'none';
+  },
+
+  pushVertexHistory() {
+    if (!Array.isArray(this.currentZoneCoords)) return;
+    if (!Array.isArray(this.vertexHistory)) this.vertexHistory = [];
+    this.vertexHistory.push(this.currentZoneCoords.map(pt => [pt[0], pt[1]]));
+    if (this.vertexHistory.length > 30) this.vertexHistory.shift();
+  },
+
+  undoLastDrawAction() {
+    if (this.drawMode === 'vertex_edit') {
+      if (!Array.isArray(this.vertexHistory) || this.vertexHistory.length === 0) return;
+      this.currentZoneCoords = this.vertexHistory.pop();
+      if (this.tempPolygon) this.tempPolygon.setLatLngs(this.currentZoneCoords);
+      this.renderVertexHandles();
+      const areaM2 = this.calculateAreaM2(this.currentZoneCoords);
+      this.updateDrawGuide(`↩️ Đã hoàn tác | DT: <strong>${Number(areaM2).toLocaleString('vi-VN')} m²</strong> (${this.currentZoneCoords.length} đỉnh)`);
+      return;
+    }
+    if (Array.isArray(this.drawPoints) && this.drawPoints.length > 0) {
+      this.drawPoints.pop();
+      const lastMarker = this.drawMarkers.pop();
+      if (lastMarker && this.map) {
+        try { this.map.removeLayer(lastMarker); } catch (e) {}
+      }
+      if (this.tempPolygon) { try { this.map.removeLayer(this.tempPolygon); } catch (e) {} this.tempPolygon = null; }
+      if (this.tempPolyline) { try { this.map.removeLayer(this.tempPolyline); } catch (e) {} this.tempPolyline = null; }
+      if (this.drawPoints.length >= 3 && (this.drawMode === 'polygon' || this.drawMode === 'measure_area')) {
+        this.tempPolygon = L.polygon(this.drawPoints, { color: '#059669', fillColor: '#10b981', fillOpacity: 0.35, weight: 3 }).addTo(this.map);
+      } else if (this.drawPoints.length >= 2) {
+        this.tempPolyline = L.polyline(this.drawPoints, { color: '#f59e0b', weight: 3 }).addTo(this.map);
+      }
+      this.updateDrawGuide(`↩️ Đã hoàn tác — còn <strong>${this.drawPoints.length}</strong> điểm.`);
+    }
+  },
+
+  addGpsPointInDrawMode() {
+    if (!navigator.geolocation) {
+      alert('Thiết bị không hỗ trợ định vị GPS.');
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const lat = Number(pos.coords.latitude.toFixed(6));
+        const lng = Number(pos.coords.longitude.toFixed(6));
+        if (this.drawMode === 'vertex_edit' && Array.isArray(this.currentZoneCoords)) {
+          this.pushVertexHistory();
+          this.currentZoneCoords.push([lat, lng]);
+          if (this.tempPolygon) this.tempPolygon.setLatLngs(this.currentZoneCoords);
+          this.renderVertexHandles();
+          if (this.map) this.map.panTo([lat, lng]);
+          const areaM2 = this.calculateAreaM2(this.currentZoneCoords);
+          this.updateDrawGuide(`📍 Đã chốt đỉnh GPS (${lat}, ${lng}) | DT: <strong>${Number(areaM2).toLocaleString('vi-VN')} m²</strong>`);
+        } else if (this.drawMode === 'polygon' || this.drawMode === 'measure_area' || this.drawMode === 'measure_distance') {
+          this.drawPoints.push([lat, lng]);
+          if (this.map) this.map.panTo([lat, lng]);
+          this.updateDrawGuide(`📍 Đã chốt điểm GPS #${this.drawPoints.length}: ${lat}, ${lng}`);
+        }
+      },
+      () => alert('Không lấy được vị trí GPS hiện tại.'),
+      { enableHighAccuracy: true, timeout: 10000 }
+    );
+  },
+
+  startQuickBoundaryEdit() {
+    if (window.AgriAuth && !AgriAuth.canEdit('map')) {
+      alert('Tài khoản của bạn chỉ có quyền XEM Bản đồ GIS.');
+      return;
+    }
+    if (!this.selectedFeature) {
+      alert('Vui lòng chạm chọn 1 xứ đồng trên bản đồ trước.');
+      return;
+    }
+    const feat = this.selectedFeature;
+    const geom = feat.geometry || {};
+    const rawCoords = geom.type === 'MultiPolygon'
+      ? (geom.coordinates?.[0]?.[0] || [])
+      : (geom.coordinates?.[0] || []);
+    if (!Array.isArray(rawCoords) || rawCoords.length < 3) {
+      alert('Vùng này chưa có đủ tọa độ để nắn chỉnh nhanh.');
+      return;
+    }
+    // Convert [lng, lat] closed ring -> open [lat, lng] list
+    const openCoords = rawCoords.map(c => [Number(c[1].toFixed(6)), Number(c[0].toFixed(6))]);
+    if (openCoords.length > 3) {
+      const first = openCoords[0];
+      const last = openCoords[openCoords.length - 1];
+      if (Math.abs(first[0] - last[0]) < 1e-7 && Math.abs(first[1] - last[1]) < 1e-7) {
+        openCoords.pop();
+      }
+    }
+    this.activeFeature = feat;
+    this.originalQuickCoords = openCoords.map(pt => [pt[0], pt[1]]);
+    this.currentZoneCoords = openCoords.map(pt => [pt[0], pt[1]]);
+    this.currentZonePlots = (typeof AgriData !== 'undefined' && AgriData.findPlotsByZone)
+      ? AgriData.findPlotsByZone(feat.properties.name)
+      : [];
+    this.vertexHistory = [];
+    this.quickVertexEditMode = true;
+    this.closeDock();
+    this.startVisualVertexEditing();
   },
 
   // =========================================================================
@@ -1261,10 +1568,16 @@ const AgriMap = {
     // Temporarily hide modal
     const modal = document.getElementById('modal-zone-edit');
     if (modal) modal.classList.remove('open');
-    this.closeBottomSheet();
+    this.closeBottomSheet(true);
 
     this.clearDrawingOverlays();
     this.drawMode = 'vertex_edit';
+
+    // Show field tools inside draw banner
+    const undoBtn = document.getElementById('btn-draw-undo');
+    const gpsBtn = document.getElementById('btn-draw-gps');
+    if (undoBtn) undoBtn.style.display = 'inline-flex';
+    if (gpsBtn) gpsBtn.style.display = 'inline-flex';
 
     // Create temporary editable polygon
     this.tempPolygon = L.polygon(this.currentZoneCoords, {
@@ -1278,19 +1591,24 @@ const AgriMap = {
     // Zoom to fit zone boundary
     this.map.fitBounds(this.tempPolygon.getBounds(), { padding: [80, 80], maxZoom: 18 });
 
-    // Create Draggable Vertex Handles for each point
+    // Create Draggable Vertex Handles & '+' Midpoint Insertion Handles
     this.renderVertexHandles();
 
     const areaM2 = this.calculateAreaM2(this.currentZoneCoords);
     const ha = (areaM2 / 10000).toFixed(2);
-    this.showDrawGuide(`🖐️ <strong>Chạm & Kéo các chấm vàng/xanh</strong> trên bản đồ để căn chỉnh bờ ruộng | DT: <strong>${Number(areaM2).toLocaleString('vi-VN')} m²</strong> (${ha} ha)`);
+    this.showDrawGuide(`🖐️ <strong>Kéo đỉnh</strong> để chỉnh bờ ruộng • Bấm <strong>+</strong> để thêm đỉnh | DT: <strong>${Number(areaM2).toLocaleString('vi-VN')} m²</strong> (${ha} ha)`);
   },
 
   renderVertexHandles() {
-    // Clear old markers
+    // Clear old vertex & midpoint markers
     this.drawMarkers.forEach(m => this.map.removeLayer(m));
     this.drawMarkers = [];
+    if (Array.isArray(this.midpointMarkers)) {
+      this.midpointMarkers.forEach(m => { try { this.map.removeLayer(m); } catch (e) {} });
+    }
+    this.midpointMarkers = [];
 
+    const total = this.currentZoneCoords.length;
     this.currentZoneCoords.forEach((pt, idx) => {
       // Custom Draggable Handle Icon
       const handleHtml = `
@@ -1312,6 +1630,10 @@ const AgriMap = {
         zIndexOffset: 1000
       }).addTo(this.map);
 
+      marker.on('dragstart', () => {
+        this.pushVertexHistory();
+      });
+
       // Drag event to update coordinates dynamically
       marker.on('drag', (e) => {
         const latlng = e.target.getLatLng();
@@ -1331,6 +1653,7 @@ const AgriMap = {
 
       // Dragend event
       marker.on('dragend', () => {
+        this.renderVertexHandles();
         this.renderZoneCoordsTable();
         const areaM2 = this.calculateAreaM2(this.currentZoneCoords);
         const areaInput = document.getElementById('zone-edit-area');
@@ -1344,6 +1667,7 @@ const AgriMap = {
           return;
         }
         if (confirm(`Bạn có muốn xóa điểm chốt #${idx+1} này không?`)) {
+          this.pushVertexHistory();
           this.currentZoneCoords.splice(idx, 1);
           if (this.tempPolygon) this.tempPolygon.setLatLngs(this.currentZoneCoords);
           this.renderVertexHandles();
@@ -1355,6 +1679,33 @@ const AgriMap = {
       });
 
       this.drawMarkers.push(marker);
+
+      // Midpoint '+' marker between vertex idx and next vertex
+      if (total >= 3 && typeof L.divIcon === 'function') {
+        const nextPt = this.currentZoneCoords[(idx + 1) % total];
+        const midLat = Number(((pt[0] + nextPt[0]) / 2).toFixed(6));
+        const midLng = Number(((pt[1] + nextPt[1]) / 2).toFixed(6));
+        const midIcon = L.divIcon({
+          className: 'vertex-midpoint-icon',
+          html: `<div class="vertex-midpoint-handle" title="Thêm đỉnh mới vào giữa cạnh #${idx+1}-#${((idx+1)%total)+1}">+</div>`,
+          iconSize: [18, 18],
+          iconAnchor: [9, 9]
+        });
+        const midMarker = L.marker([midLat, midLng], {
+          icon: midIcon,
+          zIndexOffset: 900
+        }).addTo(this.map);
+        midMarker.on('click', () => {
+          this.pushVertexHistory();
+          this.currentZoneCoords.splice(idx + 1, 0, [midLat, midLng]);
+          if (this.tempPolygon) this.tempPolygon.setLatLngs(this.currentZoneCoords);
+          this.renderVertexHandles();
+          this.renderZoneCoordsTable();
+          const areaM2 = this.calculateAreaM2(this.currentZoneCoords);
+          this.updateDrawGuide(`➕ Đã thêm đỉnh mới (<strong>${this.currentZoneCoords.length}</strong> đỉnh) | DT: <strong>${Number(areaM2).toLocaleString('vi-VN')} m²</strong>`);
+        });
+        this.midpointMarkers.push(midMarker);
+      }
     });
   },
 
@@ -1366,6 +1717,29 @@ const AgriMap = {
     this.clearDrawingOverlays();
     this.drawMode = null;
     this.hideDrawGuide();
+
+    if (this.quickVertexEditMode && this.activeFeature) {
+      this.quickVertexEditMode = false;
+      const geoCoords = this.currentZoneCoords.map(p => [p[1], p[0]]);
+      geoCoords.push([geoCoords[0][0], geoCoords[0][1]]);
+      this.activeFeature.geometry = { type: 'Polygon', coordinates: [geoCoords] };
+      if (!this.activeFeature.properties) this.activeFeature.properties = {};
+      if (areaM2 > 0) {
+        this.activeFeature.properties.tong_dt = areaM2;
+        this.activeFeature.properties.dt_ha = Number((areaM2 / 10000).toFixed(2));
+      }
+      const zoneName = this.activeFeature.properties.name;
+      if (typeof AgriData !== 'undefined' && typeof AgriData.syncAndPersist === 'function') {
+        AgriData.syncAndPersist(AgriData.getGeoJSON(), zoneName, this.currentZonePlots || []);
+      }
+      this.refreshFromDataStore();
+      this.vertexHistory = [];
+      this.originalQuickCoords = null;
+      if (window.AgriSync && typeof AgriSync.showLiveToast === 'function') {
+        AgriSync.showLiveToast(`✅ Đã lưu ranh giới "${zoneName}" (${AgriData.formatArea(areaM2)}) và đồng bộ lên đám mây!`);
+      }
+      return;
+    }
 
     this.renderZoneCoordsTable();
     const modal = document.getElementById('modal-zone-edit');
@@ -1380,6 +1754,16 @@ const AgriMap = {
     this.clearDrawingOverlays();
     this.drawMode = null;
     this.hideDrawGuide();
+
+    if (this.quickVertexEditMode) {
+      this.quickVertexEditMode = false;
+      if (Array.isArray(this.originalQuickCoords)) {
+        this.currentZoneCoords = this.originalQuickCoords;
+      }
+      this.originalQuickCoords = null;
+      this.vertexHistory = [];
+      return;
+    }
 
     const modal = document.getElementById('modal-zone-edit');
     if (modal) modal.classList.add('open');
@@ -2363,34 +2747,201 @@ const AgriMap = {
     }
   },
 
-  toggleDockCollapse(forceOpen = null) {
+  openDockPanel(panelName) {
     const dock = document.getElementById('map-control-dock');
-    const chevron = document.getElementById('dock-chevron-icon');
-    const label = document.getElementById('dock-collapse-text');
     if (!dock) return;
+    const isHidden = dock.classList.contains('dock-hidden');
+    const activeTab = document.querySelector('.dock-tab-btn.active');
+    const isSamePanel = activeTab && activeTab.dataset.panel === panelName;
 
-    let shouldCollapse;
-    if (forceOpen !== null) {
-      shouldCollapse = !forceOpen;
-    } else {
-      shouldCollapse = !dock.classList.contains('collapsed');
+    if (!isHidden && isSamePanel) {
+      this.closeDock();
+      return;
     }
 
-    if (shouldCollapse) {
-      dock.classList.add('collapsed');
-      if (label) label.textContent = 'Mở rộng bộ công cụ 🛠️';
-      if (chevron) chevron.setAttribute('data-lucide', 'chevron-up');
-    } else {
-      dock.classList.remove('collapsed');
-      if (label) label.textContent = 'Thu gọn bộ công cụ';
-      if (chevron) chevron.setAttribute('data-lucide', 'chevron-down');
-    }
+    dock.classList.remove('dock-hidden');
+    dock.classList.remove('collapsed');
+
+    document.querySelectorAll('.dock-tab-btn').forEach(b => {
+      b.classList.toggle('active', b.dataset.panel === panelName);
+    });
+    document.querySelectorAll('.dock-panel-content').forEach(p => {
+      p.classList.toggle('active', p.id === `dock-panel-${panelName}`);
+    });
+    document.querySelectorAll('.map-fab-btn[id^="btn-fab-"]').forEach(btn => {
+      btn.classList.remove('active');
+    });
+    const fabBtn = document.getElementById(`btn-fab-${panelName}`);
+    if (fabBtn) fabBtn.classList.add('active');
 
     if (window.lucide) lucide.createIcons();
+  },
 
-    setTimeout(() => {
-      if (this.map) this.map.invalidateSize(true);
-    }, 200);
+  closeDock() {
+    const dock = document.getElementById('map-control-dock');
+    if (dock) dock.classList.add('dock-hidden');
+    document.querySelectorAll('.map-fab-btn[id^="btn-fab-"]').forEach(btn => {
+      btn.classList.remove('active');
+    });
+  },
+
+  toggleDockCollapse(forceOpen = null) {
+    const dock = document.getElementById('map-control-dock');
+    if (!dock) return;
+    if (forceOpen === true) {
+      dock.classList.remove('dock-hidden');
+      dock.classList.remove('collapsed');
+    } else if (forceOpen === false) {
+      this.closeDock();
+    } else if (dock.classList.contains('dock-hidden')) {
+      this.openDockPanel('theme');
+    } else {
+      this.closeDock();
+    }
+  },
+
+  performSmartSearch(rawQuery) {
+    const resultsEl = document.getElementById('map-search-results');
+    const clearBtn = document.getElementById('map-clear-search');
+    const q = this.normalizeSearchText(rawQuery);
+    if (clearBtn) clearBtn.style.display = rawQuery && rawQuery.trim() ? 'flex' : 'none';
+    if (!q || q.length < 1) {
+      if (resultsEl) {
+        resultsEl.style.display = 'none';
+        resultsEl.innerHTML = '';
+      }
+      return;
+    }
+
+    const geoData = (typeof AgriData !== 'undefined' && AgriData.getGeoJSON) ? AgriData.getGeoJSON() : null;
+    const features = (geoData && Array.isArray(geoData.features)) ? geoData.features : [];
+    const farmers = (typeof AgriData !== 'undefined' && AgriData.getFarmers) ? AgriData.getFarmers() : [];
+    const plots = (typeof AgriData !== 'undefined' && AgriData.getPlots) ? AgriData.getPlots() : [];
+
+    const matchedZones = features
+      .filter(f => this.normalizeSearchText(f.properties?.name).includes(q) || this.normalizeSearchText(f.properties?.to_list).includes(q))
+      .slice(0, 5);
+
+    const matchedFarmers = farmers
+      .filter(f => this.normalizeSearchText(f.name).includes(q) || this.normalizeSearchText(f.dien_thoai).includes(q))
+      .slice(0, 5);
+
+    const matchedPlots = plots
+      .filter(p =>
+        this.normalizeSearchText(p.stt).includes(q) ||
+        this.normalizeSearchText(p.chu_ruong).includes(q) ||
+        this.normalizeSearchText(p.ho_sx).includes(q)
+      )
+      .slice(0, 5);
+
+    if (!resultsEl) return;
+
+    const esc = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    let html = '';
+
+    if (matchedZones.length > 0) {
+      html += `<div class="map-search-group-label">Xứ đồng (${matchedZones.length})</div>`;
+      html += matchedZones.map(f => {
+        const name = f.properties?.name || '';
+        const area = f.properties?.dt_ha ? `${f.properties.dt_ha} ha` : AgriData.formatArea(f.properties?.tong_dt || 0);
+        return `<button type="button" class="map-search-item" onclick="AgriMap.selectSearchResult('zone', '${esc(name)}')">
+          <span class="map-search-item-main"><strong>🌾 ${esc(name)}</strong><small>${esc(f.properties?.so_thua || 0)} thửa • ${esc(area)}</small></span>
+          <span class="map-search-badge zone">Xứ đồng</span>
+        </button>`;
+      }).join('');
+    }
+
+    if (matchedFarmers.length > 0) {
+      html += `<div class="map-search-group-label">Hộ sản xuất (${matchedFarmers.length})</div>`;
+      html += matchedFarmers.map(f => {
+        const name = f.name || '';
+        const zoneCount = Array.isArray(f.xu_dong_list) ? f.xu_dong_list.length : 0;
+        return `<button type="button" class="map-search-item" onclick="AgriMap.selectSearchResult('farmer', '${esc(name)}')">
+          <span class="map-search-item-main"><strong>👨‍🌾 ${esc(name)}</strong><small>${f.so_thua || 0} thửa • ${zoneCount} xứ đồng • ${AgriData.formatArea(f.tong_dt || 0)}</small></span>
+          <span class="map-search-badge farmer">Hộ SX</span>
+        </button>`;
+      }).join('');
+    }
+
+    if (matchedPlots.length > 0) {
+      html += `<div class="map-search-group-label">Thửa ruộng (${matchedPlots.length})</div>`;
+      html += matchedPlots.map(p => {
+        return `<button type="button" class="map-search-item" onclick="AgriMap.selectSearchResult('plot', '${esc(p.xu_dong || '')}')">
+          <span class="map-search-item-main"><strong># ${esc(p.stt)} • ${esc(p.ho_sx || p.chu_ruong)}</strong><small>${esc(p.xu_dong || '')} • ${AgriData.formatArea(p.tong_dt || 0)}</small></span>
+          <span class="map-search-badge plot">Thửa</span>
+        </button>`;
+      }).join('');
+    }
+
+    if (!html) {
+      html = `<div style="padding:10px; text-align:center; font-size:0.8rem; color:var(--text-muted);">Không tìm thấy kết quả phù hợp</div>`;
+    }
+
+    resultsEl.innerHTML = html;
+    resultsEl.style.display = 'block';
+  },
+
+  selectSearchResult(type, value) {
+    const resultsEl = document.getElementById('map-search-results');
+    if (resultsEl) resultsEl.style.display = 'none';
+    if (!value) return;
+    if (type === 'farmer') {
+      this.highlightFarmerOnMap(value);
+    } else {
+      this.clearFarmerHighlight();
+      this.flyToZone(value);
+    }
+  },
+
+  highlightFarmerOnMap(farmerName) {
+    if (!farmerName) return;
+    this.highlightedFarmerName = farmerName;
+    const plots = (typeof AgriData !== 'undefined' && AgriData.findPlotsByFarmer) ? (AgriData.findPlotsByFarmer(farmerName) || []) : [];
+    const totalArea = plots.reduce((s, p) => s + (parseFloat(p.tong_dt) || 0), 0);
+    const uniqueZones = new Set(plots.map(p => p.xu_dong).filter(Boolean));
+    this.renderGeoJSON(this.currentFilterType || 'all');
+
+    // Fit map bounds to all highlighted zones if Leaflet layer supports it
+    if (this.geoJsonLayer && this.map && typeof this.geoJsonLayer.eachLayer === 'function') {
+      const fZones = this.getFarmerZoneSet(farmerName);
+      let combinedBounds = null;
+      this.geoJsonLayer.eachLayer(layer => {
+        if (layer.feature && fZones.has(this.normalizeSearchText(layer.feature.properties?.name)) && layer.getBounds) {
+          const b = layer.getBounds();
+          combinedBounds = combinedBounds ? combinedBounds.extend(b) : b;
+        }
+      });
+      if (combinedBounds && combinedBounds.isValid && combinedBounds.isValid()) {
+        this.map.fitBounds(combinedBounds, { maxZoom: 17, padding: [50, 50] });
+      }
+    }
+
+    const banner = document.getElementById('map-farmer-highlight-banner');
+    if (banner) {
+      const safeName = String(farmerName).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/'/g, '&#39;');
+      banner.innerHTML = `
+        <div class="map-farmer-highlight-info">
+          <strong>👨‍🌾 ${safeName}</strong>
+          <span>${plots.length} thửa • ${uniqueZones.size} xứ đồng • ${AgriData.formatArea(totalArea)}</span>
+        </div>
+        <div class="map-farmer-highlight-actions">
+          <button type="button" class="map-farmer-highlight-btn" onclick="App.switchTab('tab-supplies'); if(window.AgriSupplies && AgriSupplies.selectFarmer) AgriSupplies.selectFarmer('${safeName}');">📦 Phát vật tư</button>
+          <button type="button" class="map-farmer-highlight-close" onclick="AgriMap.clearFarmerHighlight()" title="Tắt tô sáng">×</button>
+        </div>
+      `;
+      banner.style.display = 'flex';
+    }
+  },
+
+  clearFarmerHighlight() {
+    this.highlightedFarmerName = null;
+    this._cachedFarmerZoneSet = null;
+    const banner = document.getElementById('map-farmer-highlight-banner');
+    if (banner) {
+      banner.style.display = 'none';
+      banner.innerHTML = '';
+    }
+    this.renderGeoJSON(this.currentFilterType || 'all');
   },
 
   bindUIEvents() {
@@ -2452,13 +3003,22 @@ const AgriMap = {
       }
     });
 
-    // Search bar
+    // 3-in-1 Smart Search bar (debounced) + Clear button
     const searchInput = document.getElementById('map-search-input');
+    const clearSearchBtn = document.getElementById('map-clear-search');
     searchInput?.addEventListener('input', (e) => {
-      const q = e.target.value.toLowerCase().trim();
-      if (!q) return;
-      const matched = AgriData.getZones().find(z => z.name.toLowerCase().includes(q));
-      if (matched) this.flyToZone(matched.name);
+      const val = e.target.value;
+      if (this.searchDebounceTimer) clearTimeout(this.searchDebounceTimer);
+      this.searchDebounceTimer = setTimeout(() => {
+        this.performSmartSearch(val);
+      }, 160);
+    });
+    clearSearchBtn?.addEventListener('click', () => {
+      if (searchInput) searchInput.value = '';
+      clearSearchBtn.style.display = 'none';
+      const resultsEl = document.getElementById('map-search-results');
+      if (resultsEl) { resultsEl.style.display = 'none'; resultsEl.innerHTML = ''; }
+      this.clearFarmerHighlight();
     });
 
     // Filter Chips

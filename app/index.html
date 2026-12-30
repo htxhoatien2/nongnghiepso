@@ -58,7 +58,7 @@
   </script>
 
   <!-- Custom CSS with Cache Buster -->
-  <link rel="stylesheet" href="css/style.css?v=3.5.0">
+  <link rel="stylesheet" href="css/style.css?v=3.5.1">
 </head>
 <body class="light-mode">
   <div id="app" class="app-container">
@@ -569,19 +569,23 @@
 
           <!-- Map Floating Header Controls -->
           <div class="map-floating-controls">
-            <!-- Filter Xứ đồng & Tổ -->
+            <!-- 3-in-1 Smart Search (Xứ đồng, Hộ SX, Số thửa) -->
             <div class="map-search-bar">
               <i data-lucide="search"></i>
-              <input type="text" id="map-search-input" placeholder="Tìm xứ đồng, hộ canh tác, thửa...">
-              <button id="map-clear-search" class="clear-btn" style="display: none;"><i data-lucide="x"></i></button>
+              <input type="text" id="map-search-input" placeholder="Tìm xứ đồng, hộ canh tác, số thửa..." autocomplete="off">
+              <button type="button" id="map-clear-search" class="clear-btn" style="display: none;" title="Xóa tìm kiếm"><i data-lucide="x"></i></button>
             </div>
+            <div id="map-search-results" class="map-search-results" style="display: none;"></div>
             
             <div class="map-chip-filters">
               <button class="chip active" data-filter="all">Tất cả (85 Xứ đồng)</button>
               <button class="chip" data-filter="quy1">Quỹ 1</button>
               <button class="chip" data-filter="quy2">Quỹ 2</button>
-              <button class="chip" data-filter="rented">Tích tụ & Thuê mượn</button>
+              <button class="chip" data-filter="rented">Tích tụ &amp; Thuê mượn</button>
             </div>
+
+            <!-- Active Farmer Multi-Zone Highlight Banner -->
+            <div id="map-farmer-highlight-banner" class="map-farmer-highlight-banner" style="display: none;"></div>
           </div>
 
           <!-- Map Drawing Live Guide Banner -->
@@ -591,52 +595,98 @@
               <span id="draw-banner-text">Đang vẽ...</span>
             </div>
             <div class="draw-banner-btns">
+              <button type="button" id="btn-draw-undo" class="btn btn-sm btn-outline draw-banner-tool-btn" onclick="AgriMap.undoLastDrawAction()" style="display: none;" title="Hoàn tác bước vừa rồi"><i data-lucide="undo-2"></i> Hoàn tác</button>
+              <button type="button" id="btn-draw-gps" class="btn btn-sm btn-outline draw-banner-tool-btn" onclick="AgriMap.addGpsPointInDrawMode()" style="display: none;" title="Chốt đỉnh tại vị trí GPS hiện tại"><i data-lucide="crosshair"></i> Đỉnh GPS</button>
               <button id="btn-draw-finish" class="btn btn-sm btn-emerald"><i data-lucide="check"></i> Hoàn thành</button>
               <button id="btn-draw-cancel" class="btn btn-sm btn-outline"><i data-lucide="x"></i> Hủy</button>
             </div>
           </div>
 
-          <!-- MAP QUICK FLOATING ACTION BUTTONS (GÓC PHẢI BẢN ĐỒ) -->
+          <!-- MAP QUICK FLOATING ACTION BUTTONS (GÓC PHẢI BẢN ĐỒ - KHÔNG TRÙNG LẶP) -->
           <div class="map-floating-action-column">
             <button type="button" class="map-fab-btn" id="btn-fab-locate" onclick="AgriMap.locateUser()" title="Định vị GPS của tôi (Vị trí hiện tại)">
               <i data-lucide="crosshair"></i>
             </button>
-            <button type="button" class="map-fab-btn" id="btn-fab-fit" onclick="AgriMap.fitAllBounds()" title="Xem toàn cảnh 85 xứ đồng">
+            <button type="button" class="map-fab-btn" id="btn-fab-theme" onclick="AgriMap.openDockPanel('theme')" title="Bản đồ chuyên đề (4 góc nhìn)">
+              <i data-lucide="palette"></i>
+            </button>
+            <button type="button" class="map-fab-btn" id="btn-fab-layers" onclick="AgriMap.openDockPanel('layers')" title="Nền bản đồ &amp; Lớp hiển thị">
+              <i data-lucide="layers"></i>
+            </button>
+            <button type="button" class="map-fab-btn" id="btn-fab-tools" onclick="AgriMap.openDockPanel('tools')" title="Biên tập, Đo đạc &amp; Dữ liệu GIS">
+              <i data-lucide="edit-3"></i>
+            </button>
+            <button type="button" class="map-fab-btn" id="btn-fab-sync-gis" onclick="AgriMap.forceSyncNow()" title="Đồng bộ 2 chiều bản đồ với Supabase">
+              <i data-lucide="refresh-cw"></i>
+            </button>
+            <button type="button" class="map-fab-btn" id="btn-fab-fit" onclick="AgriMap.fitAllBounds()" title="Xem toàn cảnh tất cả xứ đồng">
               <i data-lucide="maximize"></i>
             </button>
-            <button type="button" class="map-fab-btn" id="btn-fab-toggle-dock" onclick="AgriMap.toggleDockCollapse()" title="Bật / Ẩn bộ công cụ bản đồ">
-              <i data-lucide="tool"></i>
-            </button>
           </div>
 
-          <!-- Map Legend Badge (Góc trên bên trái) -->
-          <div class="map-legend">
-            <div class="legend-item"><span class="legend-color color-large"></span> > 2.0 ha</div>
+          <!-- Dynamic Map Legend Badge (Góc dưới bên trái — không che thanh tìm kiếm) -->
+          <div class="map-legend" id="map-legend">
+            <div class="legend-item"><span class="legend-color color-large"></span> &gt; 2.0 ha</div>
             <div class="legend-item"><span class="legend-color color-medium"></span> 1 - 2 ha</div>
-            <div class="legend-item"><span class="legend-color color-small"></span> < 1 ha</div>
+            <div class="legend-item"><span class="legend-color color-small"></span> &lt; 1 ha</div>
           </div>
 
-          <!-- MAP CONTROL DOCK (BOTTOM CENTER / EXPANDABLE & COLLAPSIBLE SHEET) -->
-          <div class="map-control-dock" id="map-control-dock">
-            <!-- Dock Handle & Quick Drag / Collapse Trigger -->
-            <div class="dock-handle-bar" id="btn-toggle-map-dock" onclick="AgriMap.toggleDockCollapse()" title="Chạm để Thu gọn / Mở rộng Bộ công cụ Bản đồ">
+          <!-- MAP CONTROL DOCK (MẶC ĐỊNH ẨN ĐỂ NHÌN BẢN ĐỒ >= 85%, MỞ KHI BẤM NÚT CẠNH PHẢI) -->
+          <div class="map-control-dock dock-hidden" id="map-control-dock">
+            <!-- Dock Handle & Close Trigger -->
+            <div class="dock-handle-bar" id="btn-toggle-map-dock" onclick="AgriMap.closeDock()" title="Chạm để đóng bảng công cụ">
               <div class="dock-handle-pill"></div>
-              <span class="dock-handle-label"><i data-lucide="chevron-down" id="dock-chevron-icon"></i> <span id="dock-collapse-text">Thu gọn bộ công cụ</span></span>
+              <span class="dock-handle-label"><i data-lucide="chevron-down" id="dock-chevron-icon"></i> <span id="dock-collapse-text">Đóng bảng công cụ</span></span>
             </div>
 
-            <!-- Dock Tabs Header -->
+            <!-- Dock Tabs Header (4 tab khoa học) -->
             <div class="dock-tabs">
-              <button class="dock-tab-btn active" data-panel="tools"><i data-lucide="tool"></i> <span>Biên Tập & Đo Đạc</span></button>
-              <button class="dock-tab-btn" data-panel="layers"><i data-lucide="layers"></i> <span>Nền Bản Đồ</span></button>
-              <button class="dock-tab-btn" data-panel="io"><i data-lucide="file-code"></i> <span>Nhập/Xuất GIS</span></button>
+              <button class="dock-tab-btn active" data-panel="theme"><i data-lucide="palette"></i> <span>Chuyên đề</span></button>
+              <button class="dock-tab-btn" data-panel="layers"><i data-lucide="layers"></i> <span>Nền &amp; Lớp</span></button>
+              <button class="dock-tab-btn" data-panel="tools"><i data-lucide="edit-3"></i> <span>Vẽ &amp; Đo</span></button>
+              <button class="dock-tab-btn" data-panel="io"><i data-lucide="database"></i> <span>Dữ liệu</span></button>
             </div>
 
-            <!-- Panel 1: Tools (Vẽ, Đo Diện Tích, Đo Khoảng Cách, GPS, Toàn cảnh) -->
-            <div id="dock-panel-tools" class="dock-panel-content active">
-              <div class="dock-tools-grid">
+            <!-- Panel 0: 4 Thematic Map Layers -->
+            <div id="dock-panel-theme" class="dock-panel-content active">
+              <div class="theme-layer-grid">
+                <button type="button" class="theme-layer-card active" data-theme="area" onclick="AgriMap.setThemeLayer('area')">
+                  <span class="theme-card-ico">📐</span>
+                  <span class="theme-card-text">
+                    <strong>Quy mô diện tích</strong>
+                    <small>&gt;2 ha • 1–2 ha • &lt;1 ha</small>
+                  </span>
+                </button>
+                <button type="button" class="theme-layer-card" data-theme="supplies" onclick="AgriMap.setThemeLayer('supplies')">
+                  <span class="theme-card-ico">📦</span>
+                  <span class="theme-card-text">
+                    <strong>Cấp phát vật tư</strong>
+                    <small>Liên thông tiến độ phát giống/phân</small>
+                  </span>
+                </button>
+                <button type="button" class="theme-layer-card" data-theme="fund" onclick="AgriMap.setThemeLayer('fund')">
+                  <span class="theme-card-ico">🌾</span>
+                  <span class="theme-card-text">
+                    <strong>Quỹ đất &amp; Thuê mượn</strong>
+                    <small>Tích tụ/Thuê • Quỹ 1 • Quỹ 2</small>
+                  </span>
+                </button>
+                <button type="button" class="theme-layer-card" data-theme="purchasing" onclick="AgriMap.setThemeLayer('purchasing')">
+                  <span class="theme-card-ico">⚖️</span>
+                  <span class="theme-card-text">
+                    <strong>Thu mua lúa</strong>
+                    <small>Vùng đã/đang cân thu mua</small>
+                  </span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Panel 1: Tools (3 công cụ vẽ & đo, không trùng nút FAB) -->
+            <div id="dock-panel-tools" class="dock-panel-content">
+              <div class="dock-tools-grid dock-tools-grid-3">
                 <button class="dock-action-btn primary" id="btn-tool-draw-polygon">
                   <i data-lucide="plus-circle"></i>
-                  <span>Vẽ Thửa / Vùng Mới</span>
+                  <span>Vẽ Vùng Mới</span>
                 </button>
                 <button class="dock-action-btn" id="btn-tool-measure-area">
                   <i data-lucide="scan"></i>
@@ -645,14 +695,6 @@
                 <button class="dock-action-btn" id="btn-tool-measure-dist">
                   <i data-lucide="ruler"></i>
                   <span>Đo Khoảng Cách (m)</span>
-                </button>
-                <button class="dock-action-btn" id="btn-dock-locate">
-                  <i data-lucide="crosshair"></i>
-                  <span>Định Vị GPS</span>
-                </button>
-                <button class="dock-action-btn" id="btn-dock-fit">
-                  <i data-lucide="maximize"></i>
-                  <span>Toàn Cảnh</span>
                 </button>
               </div>
             </div>
@@ -743,8 +785,11 @@
               </div>
             </div>
             
-            <!-- Quick Action Pills Bar: 3 nút chia đều 100% không bị tràn viền -->
+            <!-- Quick Action Pills Bar: 4 nút gọn đều trên 1 hàng -->
             <div class="sheet-actions-bar">
+              <button type="button" id="sheet-quick-boundary-btn" class="sheet-action-chip chip-quick-edit" onclick="AgriMap.startQuickBoundaryEdit()" title="Kéo chỉnh đỉnh ranh giới trực tiếp trên ảnh vệ tinh">
+                <i data-lucide="pen-tool"></i> <span>Sửa ranh</span>
+              </button>
               <button class="sheet-action-chip chip-nav-maps" onclick="AgriMap.navigateToCurrentZone()" title="Chỉ đường Google Maps">
                 <i data-lucide="navigation"></i> <span>Chỉ đường</span>
               </button>
@@ -4228,24 +4273,24 @@
   <script src="https://cdn.jsdelivr.net/npm/@turf/turf@6/turf.min.js"></script>
 
   <!-- Embedded Data (Offline & file:// protocol support) -->
-  <script src="data/data_embedded.js?v=3.5.0"></script>
+  <script src="data/data_embedded.js?v=3.5.1"></script>
 
   <!-- Supabase JS SDK (v2) from CDN -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="js/supabase_config.js?v=3.5.0"></script>
+  <script src="js/supabase_config.js?v=3.5.1"></script>
 
   <!-- App JS Modules with Cache Buster -->
-  <script src="js/data.js?v=3.5.0"></script>
-  <script src="js/auth.js?v=3.5.0"></script>
-  <script src="js/sync.js?v=3.5.0"></script>
-  <script src="js/admin.js?v=3.5.0"></script>
-  <script src="js/map.js?v=3.5.0"></script>
-  <script src="js/records.js?v=3.5.0"></script>
-  <script src="js/farmers.js?v=3.5.0"></script>
-  <script src="js/analytics.js?v=3.5.0"></script>
-  <script src="js/services.js?v=3.5.0"></script>
-  <script src="js/supplies.js?v=3.5.0"></script>
-  <script src="js/purchasing.js?v=3.5.0"></script>
-  <script src="js/app.js?v=3.5.0"></script>
+  <script src="js/data.js?v=3.5.1"></script>
+  <script src="js/auth.js?v=3.5.1"></script>
+  <script src="js/sync.js?v=3.5.1"></script>
+  <script src="js/admin.js?v=3.5.1"></script>
+  <script src="js/map.js?v=3.5.1"></script>
+  <script src="js/records.js?v=3.5.1"></script>
+  <script src="js/farmers.js?v=3.5.1"></script>
+  <script src="js/analytics.js?v=3.5.1"></script>
+  <script src="js/services.js?v=3.5.1"></script>
+  <script src="js/supplies.js?v=3.5.1"></script>
+  <script src="js/purchasing.js?v=3.5.1"></script>
+  <script src="js/app.js?v=3.5.1"></script>
 </body>
 </html>

@@ -524,24 +524,291 @@ body:not(.dark-mode) .light-icon { display: none; }
   gap: 8px;
 }
 
-/* Map Control Dock at Bottom (Collapsible Sheet) */
+/* Map Control Dock at Bottom (Hidden by default for >= 85% clean map canvas) */
 .map-control-dock {
   position: absolute;
-  bottom: 20px;
+  bottom: 18px;
   left: 50%;
   transform: translateX(-50%);
-  z-index: 500;
+  z-index: 560;
   width: calc(100% - 32px);
-  max-width: 620px;
-  background: rgba(255, 255, 255, 0.95);
+  max-width: 580px;
+  background: rgba(255, 255, 255, 0.96);
   backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
   border: 1px solid var(--border-color);
   border-radius: var(--radius-xl);
-  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.22), 0 2px 8px rgba(0, 0, 0, 0.08);
+  box-shadow: 0 12px 36px rgba(15, 23, 42, 0.22), 0 2px 8px rgba(15, 23, 42, 0.08);
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease, visibility 0.22s ease;
+}
+
+.map-control-dock.dock-hidden {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translate(-50%, 24px);
+}
+
+/* 3-in-1 Smart Search Results Dropdown */
+.map-search-results {
+  margin-top: 4px;
+  background: rgba(255, 255, 255, 0.97);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid var(--border-color);
+  border-radius: 14px;
+  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.18);
+  max-height: 260px;
+  overflow-y: auto;
+  padding: 6px;
+}
+
+body.dark-mode .map-search-results {
+  background: rgba(15, 23, 42, 0.97);
+  border-color: rgba(148, 163, 184, 0.24);
+}
+
+.map-search-group-label {
+  font-size: 0.68rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+  padding: 5px 8px 3px;
+}
+
+.map-search-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border: none;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--text-main);
+  text-align: left;
+  cursor: pointer;
+  font-size: 0.82rem;
+  transition: background 0.14s ease;
+}
+
+.map-search-item:hover {
+  background: var(--primary-light);
+}
+
+body.dark-mode .map-search-item:hover {
+  background: rgba(16, 185, 129, 0.18);
+}
+
+.map-search-item-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.map-search-item-main strong {
+  font-size: 0.82rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.map-search-item-main small {
+  font-size: 0.7rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.map-search-badge {
+  font-size: 0.68rem;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 99px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.map-search-badge.zone { background: rgba(5, 150, 105, 0.14); color: #059669; }
+.map-search-badge.farmer { background: rgba(79, 70, 229, 0.14); color: #4f46e5; }
+.map-search-badge.plot { background: rgba(217, 119, 6, 0.14); color: #d97706; }
+
+/* Active Farmer Multi-Zone Highlight Banner */
+.map-farmer-highlight-banner {
+  margin-top: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 12px;
+  background: rgba(79, 70, 229, 0.94);
+  color: #ffffff;
+  font-size: 0.76rem;
+  box-shadow: 0 6px 18px rgba(79, 70, 229, 0.3);
+  backdrop-filter: blur(10px);
+}
+
+.map-farmer-highlight-info {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  line-height: 1.25;
+}
+
+.map-farmer-highlight-info strong {
+  font-size: 0.8rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.map-farmer-highlight-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.map-farmer-highlight-btn {
+  border: none;
+  border-radius: 8px;
+  padding: 5px 8px;
+  font-size: 0.71rem;
+  font-weight: 700;
+  cursor: pointer;
+  background: #ffffff;
+  color: #4f46e5;
+  white-space: nowrap;
+}
+
+.map-farmer-highlight-close {
+  border: none;
+  border-radius: 8px;
+  width: 26px;
+  height: 26px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  background: rgba(255, 255, 255, 0.2);
+  color: #ffffff;
+  font-weight: 800;
+}
+
+/* 4 Thematic Layer Selector Cards */
+.theme-layer-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+}
+
+.theme-layer-card {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 10px;
+  border-radius: 12px;
+  border: 1.5px solid var(--border-color);
+  background: var(--bg-app);
+  color: var(--text-main);
+  text-align: left;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+
+.theme-layer-card:hover {
+  border-color: var(--primary);
+}
+
+.theme-layer-card.active {
+  border-color: #059669;
+  background: rgba(5, 150, 105, 0.11);
+  box-shadow: 0 2px 8px rgba(5, 150, 105, 0.15);
+}
+
+body.dark-mode .theme-layer-card.active {
+  background: rgba(16, 185, 129, 0.2);
+  border-color: #34d399;
+}
+
+.theme-card-ico {
+  font-size: 1.25rem;
+  flex-shrink: 0;
+}
+
+.theme-card-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.theme-card-text strong {
+  font-size: 0.78rem;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.theme-card-text small {
+  font-size: 0.67rem;
+  color: var(--text-muted);
+  line-height: 1.2;
+  margin-top: 2px;
+}
+
+.dock-tools-grid-3 {
+  grid-template-columns: repeat(3, 1fr) !important;
+}
+
+.draw-banner-tool-btn {
+  background: rgba(255, 255, 255, 0.18) !important;
+  color: #ffffff !important;
+  border-color: rgba(255, 255, 255, 0.45) !important;
+}
+
+.draw-banner-tool-btn:hover {
+  background: rgba(255, 255, 255, 0.28) !important;
+}
+
+/* Midpoint '+' vertex handle for adding vertices between edge corners */
+.vertex-midpoint-icon {
+  background: transparent;
+  border: none;
+}
+
+.vertex-midpoint-handle {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.88);
+  border: 1.5px dashed #d97706;
+  color: #b45309;
+  font-size: 13px;
+  font-weight: 900;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.24);
+  cursor: pointer;
+}
+
+.vertex-midpoint-handle:hover {
+  transform: scale(1.22);
+  background: #fef3c7;
+}
+
+.map-fab-btn.active {
+  background: #059669 !important;
+  color: #ffffff !important;
+  border-color: #059669 !important;
+  box-shadow: 0 6px 16px rgba(5, 150, 105, 0.4) !important;
 }
 
 body.dark-mode .map-control-dock {
@@ -781,23 +1048,27 @@ body.dark-mode .map-fab-btn {
   height: 18px;
 }
 
-/* Map Legend Badge (Góc trên bên trái) */
+/* Map Legend Badge (Góc dưới bên trái — không che thanh tìm kiếm) */
 .map-legend {
   position: absolute;
   left: 12px;
-  top: 110px;
+  bottom: 14px;
+  top: auto;
   z-index: 490;
-  background: rgba(255, 255, 255, 0.92);
+  background: rgba(255, 255, 255, 0.94);
   backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
   padding: 5px 10px;
   border-radius: 20px;
   border: 1px solid var(--border-color);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
   font-size: 0.72rem;
   font-weight: 700;
+  max-width: calc(100% - 96px);
 }
 
 body.dark-mode .map-legend {
@@ -1321,16 +1592,28 @@ body.dark-mode .map-sheet {
   height: 14px;
 }
 
-/* Quick Action Chips Bar: 3 Cột Đều Nhau Khóa Tràn Mép */
+/* Quick Action Chips Bar: 4 Cột Đều Nhau Khóa Tràn Mép */
 .sheet-actions-bar {
-  padding: 6px 12px;
+  padding: 6px 10px;
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 6px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 5px;
   background: var(--bg-surface);
   border-bottom: 1px solid var(--border-subtle);
   box-sizing: border-box;
   width: 100%;
+}
+
+.sheet-action-chip.chip-quick-edit {
+  background: rgba(217, 119, 6, 0.12);
+  border-color: rgba(217, 119, 6, 0.35);
+  color: #b45309;
+}
+
+body.dark-mode .sheet-action-chip.chip-quick-edit {
+  background: rgba(245, 158, 11, 0.2);
+  border-color: rgba(251, 191, 36, 0.35);
+  color: #fcd34d;
 }
 
 .sheet-action-chip {
@@ -4830,16 +5113,28 @@ body.dark-mode .mob-center-btn.active ~ .mob-center-label {
 }
 
 @media (max-width: 768px) {
-  /* Map Control Dock on Mobile: Above Bottom Nav, Expandable/Collapsible */
+  /* Map Control Dock on Mobile: Floating Sheet above bottom nav, hidden until opened */
   .map-control-dock {
-    bottom: 72px !important;
+    bottom: 70px !important;
     left: 8px !important;
     right: 8px !important;
     transform: none !important;
     width: auto !important;
     max-width: none !important;
-    border-radius: 16px !important;
-    z-index: 550 !important;
+    border-radius: 18px !important;
+    z-index: 560 !important;
+  }
+
+  .map-control-dock.dock-hidden {
+    transform: translateY(24px) !important;
+  }
+
+  .theme-layer-grid {
+    gap: 6px !important;
+  }
+
+  .theme-layer-card {
+    padding: 8px !important;
   }
 
   .map-control-dock .dock-tab-btn {
@@ -4890,20 +5185,22 @@ body.dark-mode .mob-center-btn.active ~ .mob-center-label {
     padding: 4px 10px !important;
   }
 
-  /* Map Legend Badge on Mobile: Top Left Pill */
+  /* Map Legend Badge on Mobile: Bottom Left Pill (clear of top search & right FABs) */
   .map-legend {
-    top: 102px !important;
+    top: auto !important;
+    bottom: 12px !important;
     left: 8px !important;
-    font-size: 0.68rem !important;
+    font-size: 0.67rem !important;
     padding: 4px 8px !important;
     gap: 6px !important;
     z-index: 490 !important;
   }
 
-  /* Quick Floating Actions on Mobile: Top Right */
+  /* Quick Floating Actions on Mobile: Right edge single clean column */
   .map-floating-action-column {
-    top: 102px !important;
+    top: 98px !important;
     right: 8px !important;
+    gap: 7px !important;
     z-index: 490 !important;
   }
 
