@@ -49,7 +49,7 @@
     if ('caches' in window) {
       caches.keys().then(function(names) {
         for (var name of names) {
-          if (name !== 'agrigis-pwa-v3.4.2') {
+          if (name !== 'agrigis-pwa-v3.4.3') {
             caches.delete(name);
           }
         }
@@ -58,7 +58,7 @@
   </script>
 
   <!-- Custom CSS with Cache Buster -->
-  <link rel="stylesheet" href="css/style.css?v=3.4.2">
+  <link rel="stylesheet" href="css/style.css?v=3.4.3">
 </head>
 <body class="light-mode">
   <div id="app" class="app-container">
@@ -1296,24 +1296,25 @@
               </div>
             </div>
 
-            <!-- Campaign Selector Bar -->
-            <div style="margin-top: 12px;">
-              <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:8px;">
-                <span style="font-size:0.8rem; font-weight:700; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.03em;">
-                  Chọn Đợt / Mô Hình Cấp Phát
+            <!-- Campaign Selector Bar (Dropdown + Cards for 1-tap switching on mobile) -->
+            <div style="margin-top: 10px;">
+              <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:6px;">
+                <span style="font-size:0.8rem; font-weight:800; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.03em;">
+                  Chọn Mô Hình / Đợt Cấp Phát
                 </span>
                 <div style="display:flex; gap:6px; flex-wrap:wrap;">
                   <button class="btn btn-outline btn-sm" id="btn-edit-supply-campaign" onclick="AgriSupplies.openEditActiveCampaign()">
-                    <i data-lucide="edit-2" style="width:12px;height:12px;"></i> Sửa Đợt & Xứ Đồng
+                    Sửa Đợt
                   </button>
                   <button class="btn btn-outline btn-sm" id="btn-duplicate-supply-campaign" onclick="AgriSupplies.duplicateActiveCampaign()">
-                    <i data-lucide="copy" style="width:12px;height:12px;"></i> Nhân Bản
+                    Nhân Bản
                   </button>
                   <button class="btn btn-outline btn-sm" id="btn-delete-supply-campaign" style="color:#ef4444;" onclick="AgriSupplies.deleteActiveCampaign()">
-                    <i data-lucide="trash-2" style="width:12px;height:12px;"></i> Xóa Đợt
+                    Xóa
                   </button>
                 </div>
               </div>
+              <select id="supply-campaign-select" class="form-input" style="width:100%; font-weight:800; min-height:42px; margin-bottom:8px;" onchange="AgriSupplies.selectCampaign(this.value)"></select>
               <div id="supply-campaign-bar" class="supply-campaign-bar"></div>
               <div id="supply-active-campaign-banner" class="supply-active-banner">
                 <strong id="supply-active-campaign-title">-</strong>
@@ -1348,11 +1349,9 @@
             <div class="service-config-card" style="background: var(--bg-app); border: 1px solid var(--border-color); border-radius: var(--radius-lg); padding: 14px; margin-top: 12px;">
               <div style="display:flex; justify-content:space-between; align-items:center; cursor:pointer; gap:8px;" onclick="AgriSupplies.toggleConfigSection()">
                 <h3 class="config-title" style="font-size:0.95rem; font-weight:800; display:flex; align-items:center; gap:6px; margin:0;">
-                  <i data-lucide="package" class="text-primary"></i> Danh Mục Vật Tư & Định Mức / Sào (500 m²)
+                  📦 Danh Mục Vật Tư & Định Mức / Sào (500 m²)
                 </h3>
-                <button type="button" class="btn btn-outline btn-sm" style="padding:3px 8px;">
-                  <i data-lucide="chevron-up" id="supply-items-chevron" style="width:14px;height:14px;"></i>
-                </button>
+                <button type="button" class="btn btn-outline btn-sm" style="padding:3px 10px; font-weight:800;" id="supply-items-chevron">▾</button>
               </div>
               <div id="supply-items-body" style="margin-top:10px;">
                 <div style="font-size:0.78rem; color:var(--text-muted); margin-bottom:8px;">Công thức: SL = (Định mức / 500) × Diện tích (m²)</div>
@@ -1364,11 +1363,9 @@
             <div class="service-config-card" style="background: var(--bg-app); border: 1px solid var(--border-color); border-radius: var(--radius-lg); padding: 14px; margin-top: 12px;">
               <div style="display:flex; justify-content:space-between; align-items:center; cursor:pointer; gap:8px;" onclick="AgriSupplies.toggleReconcileSection()">
                 <h3 style="font-size:0.95rem; font-weight:800; display:flex; align-items:center; gap:6px; margin:0;">
-                  <i data-lucide="clipboard-check" class="text-primary"></i> Đối Chiếu Thực Xuất Kho & Kinh Phí Toàn Đợt
+                  📊 Đối Chiếu Thực Xuất Kho & Kinh Phí Toàn Đợt
                 </h3>
-                <button type="button" class="btn btn-outline btn-sm" style="padding:3px 8px;">
-                  <i data-lucide="chevron-up" id="supply-reconcile-chevron" style="width:14px;height:14px;"></i>
-                </button>
+                <button type="button" class="btn btn-outline btn-sm" style="padding:3px 10px; font-weight:800;" id="supply-reconcile-chevron">▾</button>
               </div>
               <div id="supply-reconcile-body" style="margin-top:8px;"></div>
             </div>
@@ -1393,14 +1390,22 @@
               </div>
             </div>
 
+            <!-- Collapsible Full List Header -->
+            <div style="display:flex; justify-content:space-between; align-items:center; cursor:pointer; margin-top:12px; padding:10px 12px; background:var(--bg-app); border:1px solid var(--border-color); border-radius:10px;" onclick="AgriSupplies.toggleListSection()">
+              <strong style="font-size:0.92rem; color:var(--text-main);">📋 Danh Sách Tổng Hợp Toàn Đợt</strong>
+              <button type="button" class="btn btn-outline btn-sm" style="padding:3px 10px; font-weight:800;" id="supply-list-chevron">▾</button>
+            </div>
+          </div>
+
+          <div id="supply-full-list-body">
             <!-- View Mode Switcher & Filter Grid -->
-            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-top:12px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-top:10px;">
               <div class="view-mode-switcher" style="padding-bottom:0; margin:0; border:none;">
                 <button type="button" class="view-switch-btn active" id="btn-supply-view-farmers" onclick="AgriSupplies.switchViewMode('farmers')">👥 Gộp theo hộ sản xuất</button>
                 <button type="button" class="view-switch-btn" id="btn-supply-view-plots" onclick="AgriSupplies.switchViewMode('plots')">📋 Theo từng lô</button>
               </div>
               <button type="button" class="btn btn-sm btn-emerald" id="btn-mark-all-received" onclick="AgriSupplies.markAllFilteredReceived()">
-                <i data-lucide="check-check"></i> Đánh dấu đã nhận tất cả (trong lọc)
+                ✓✓ Đánh dấu đã nhận tất cả (trong lọc)
               </button>
             </div>
 
@@ -1423,19 +1428,19 @@
               </div>
               <div>
                 <button class="btn btn-outline" style="width: 100%; height: 38px;" onclick="AgriSupplies.resetFilters()">
-                  <i data-lucide="rotate-ccw"></i> Đặt lại
+                  Đặt lại
                 </button>
               </div>
             </div>
-          </div>
 
-          <!-- Dynamic Supply Distribution Table -->
-          <div class="table-responsive" style="margin-top: 10px;">
-            <table class="data-table" id="table-supplies">
-              <thead id="supplies-thead"></thead>
-              <tbody id="supplies-tbody"></tbody>
-              <tfoot id="supplies-tfoot"></tfoot>
-            </table>
+            <!-- Dynamic Supply Distribution Table -->
+            <div class="table-responsive" style="margin-top: 10px;">
+              <table class="data-table" id="table-supplies">
+                <thead id="supplies-thead"></thead>
+                <tbody id="supplies-tbody"></tbody>
+                <tfoot id="supplies-tfoot"></tfoot>
+              </table>
+            </div>
           </div>
         </div>
       </section>
@@ -4196,24 +4201,24 @@
   <script src="https://cdn.jsdelivr.net/npm/@turf/turf@6/turf.min.js"></script>
 
   <!-- Embedded Data (Offline & file:// protocol support) -->
-  <script src="data/data_embedded.js?v=3.4.2"></script>
+  <script src="data/data_embedded.js?v=3.4.3"></script>
 
   <!-- Supabase JS SDK (v2) from CDN -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="js/supabase_config.js?v=3.4.2"></script>
+  <script src="js/supabase_config.js?v=3.4.3"></script>
 
   <!-- App JS Modules with Cache Buster -->
-  <script src="js/data.js?v=3.4.2"></script>
-  <script src="js/auth.js?v=3.4.2"></script>
-  <script src="js/sync.js?v=3.4.2"></script>
-  <script src="js/admin.js?v=3.4.2"></script>
-  <script src="js/map.js?v=3.4.2"></script>
-  <script src="js/records.js?v=3.4.2"></script>
-  <script src="js/farmers.js?v=3.4.2"></script>
-  <script src="js/analytics.js?v=3.4.2"></script>
-  <script src="js/services.js?v=3.4.2"></script>
-  <script src="js/supplies.js?v=3.4.2"></script>
-  <script src="js/purchasing.js?v=3.4.2"></script>
-  <script src="js/app.js?v=3.4.2"></script>
+  <script src="js/data.js?v=3.4.3"></script>
+  <script src="js/auth.js?v=3.4.3"></script>
+  <script src="js/sync.js?v=3.4.3"></script>
+  <script src="js/admin.js?v=3.4.3"></script>
+  <script src="js/map.js?v=3.4.3"></script>
+  <script src="js/records.js?v=3.4.3"></script>
+  <script src="js/farmers.js?v=3.4.3"></script>
+  <script src="js/analytics.js?v=3.4.3"></script>
+  <script src="js/services.js?v=3.4.3"></script>
+  <script src="js/supplies.js?v=3.4.3"></script>
+  <script src="js/purchasing.js?v=3.4.3"></script>
+  <script src="js/app.js?v=3.4.3"></script>
 </body>
 </html>

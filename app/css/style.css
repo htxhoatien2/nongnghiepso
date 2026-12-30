@@ -3008,7 +3008,90 @@ body.dark-mode .supply-quick-chip.done {
   border-color: rgba(16, 185, 129, 0.45);
 }
 
+/* Mobile lot cards inside farmer lookup detail (desktop shows table, mobile shows cards) */
+.supply-lot-cards {
+  display: none;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.supply-lot-card {
+  background: var(--bg-surface);
+  border: 1.5px solid var(--border-color);
+  border-radius: 10px;
+  padding: 10px 12px;
+}
+
+.supply-lot-card.done {
+  border-color: #86efac;
+  background: rgba(16, 185, 129, 0.06);
+}
+
+.supply-lot-card-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.supply-lot-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--border-color);
+}
+
+.supply-lot-chip {
+  font-size: 0.78rem;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: var(--bg-app);
+  border: 1px solid var(--border-color);
+  color: var(--text-main);
+}
+
+.supply-lot-chip strong {
+  color: var(--primary);
+}
+
 @media (max-width: 768px) {
+  #tab-supplies .page-desc {
+    display: none !important;
+  }
+
+  #tab-supplies .page-header-card {
+    padding: 10px !important;
+  }
+
+  #tab-supplies .header-action-btns {
+    gap: 6px !important;
+  }
+
+  #tab-supplies .header-action-btns .btn {
+    padding: 6px 10px !important;
+    font-size: 0.78rem !important;
+  }
+
+  .supply-campaign-bar {
+    display: grid !important;
+    grid-template-columns: 1fr !important;
+    gap: 8px !important;
+    overflow-x: visible !important;
+  }
+
+  .supply-campaign-pill {
+    min-width: 0 !important;
+    max-width: none !important;
+    width: 100% !important;
+    padding: 10px 12px !important;
+  }
+
+  #supply-campaign-select {
+    font-size: 16px !important;
+  }
+
   .supply-lookup-controls {
     grid-template-columns: 1fr !important;
   }
@@ -3023,6 +3106,14 @@ body.dark-mode .supply-quick-chip.done {
 
   .supply-qty-grid {
     grid-template-columns: repeat(2, 1fr) !important;
+  }
+
+  .supply-lot-cards {
+    display: flex !important;
+  }
+
+  .supply-detail-table-wrap {
+    display: none !important;
   }
 
   .supply-detail-actions {

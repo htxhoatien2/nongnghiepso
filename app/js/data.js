@@ -407,6 +407,7 @@ const AgriData = {
     }
 
     // Automatic upgrade to exact 186-row ThucPhat dataset while keeping user campaigns & distributions
+    let changed = false;
     if ((this.data.supply_data_version || 0) < 2) {
       const btIdx = this.data.supply_campaigns.findIndex(c => c.id === 'camp_baotieu_antrach');
       if (btIdx >= 0) {
@@ -422,6 +423,19 @@ const AgriData = {
         this.data.supply_campaigns.unshift(defaultBaoTieu);
       }
       this.data.supply_data_version = 2;
+      changed = true;
+    }
+
+    // Ensure both standard models always exist if missing from stale sync/localStorage
+    if (!this.data.supply_campaigns.some(c => c.id === 'camp_baotieu_antrach')) {
+      this.data.supply_campaigns.unshift(defaultBaoTieu);
+      changed = true;
+    }
+    if (!this.data.supply_campaigns.some(c => c.id === 'camp_hg383_dx2627')) {
+      this.data.supply_campaigns.push(defaultHG383);
+      changed = true;
+    }
+    if (changed) {
       this.saveCustomRawData();
     }
   },

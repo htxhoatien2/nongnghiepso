@@ -14,6 +14,7 @@ const AgriSupplies = {
   viewMode: 'farmers', // 'farmers' | 'plots'
   configExpanded: null, // auto based on screen width on init
   reconcileExpanded: null,
+  listExpanded: null,
   filteredRows: [],
   filteredFarmerGroups: [],
   selectedFarmerForSlip: null,
@@ -24,6 +25,7 @@ const AgriSupplies = {
     const isMobile = typeof window !== 'undefined' && window.innerWidth <= 768;
     if (this.configExpanded === null) this.configExpanded = !isMobile;
     if (this.reconcileExpanded === null) this.reconcileExpanded = !isMobile;
+    if (this.listExpanded === null) this.listExpanded = !isMobile;
 
     const campaigns = AgriData.getSupplyCampaigns();
     if (campaigns.length > 0 && !this.activeCampaignId) {
@@ -40,7 +42,20 @@ const AgriSupplies = {
       let timer = null;
       searchInput.addEventListener('input', () => {
         clearTimeout(timer);
-        timer = setTimeout(() => this.applyFiltersAndRenderTable(), 200);
+        timer = setTimeout(() => this.applyFiltersAndRenderTable(), 180);
+      });
+    }
+
+    // Delegated click handler on campaign bar for reliable tap response on all mobile browsers
+    const bar = document.getElementById('supply-campaign-bar');
+    if (bar && !bar.dataset.bound) {
+      bar.dataset.bound = '1';
+      bar.addEventListener('click', (e) => {
+        const btn = e.target && e.target.closest ? e.target.closest('[data-campaign-id]') : null;
+        if (btn && btn.dataset.campaignId) {
+          e.preventDefault();
+          this.selectCampaign(btn.dataset.campaignId);
+        }
       });
     }
   },
@@ -199,14 +214,22 @@ const AgriSupplies = {
   },
 
   selectCampaign(campaignId) {
-    this.activeCampaignId = campaignId;
+    if (!campaignId) return;
+    const target = AgriData.getSupplyCampaign(campaignId);
+    if (!target) return;
+    this.activeCampaignId = target.id;
     this.selectedFarmerName = '';
     this.farmerQuickQuery = '';
     const qInput = document.getElementById('supply-farmer-quick-input');
     if (qInput) qInput.value = '';
+    const sel = document.getElementById('supply-campaign-select');
+    if (sel) sel.value = target.id;
     const zoneFilter = document.getElementById('supplies-zone-filter');
     if (zoneFilter) zoneFilter.value = '';
     this.render();
+    if (window.AgriSync && typeof window.AgriSync.showLiveToast === 'function') {
+      window.AgriSync.showLiveToast(`📦 Đã chuyển sang: ${target.name}`);
+    }
   },
 
   switchViewMode(mode) {
@@ -219,25 +242,44 @@ const AgriSupplies = {
   toggleConfigSection() {
     this.configExpanded = !this.configExpanded;
     this.syncCollapsibleUI();
+    if (this.configExpanded) {
+      const camp = this.getActiveCampaign();
+      if (camp) this.renderSupplyItemsGrid(camp);
+    }
   },
 
   toggleReconcileSection() {
     this.reconcileExpanded = !this.reconcileExpanded;
     this.syncCollapsibleUI();
+    if (this.reconcileExpanded) {
+      const camp = this.getActiveCampaign();
+      if (camp) this.renderReconcileTable(camp, this.getCampaignPlots(camp), this.getActiveItems(camp));
+    }
+  },
+
+  toggleListSection() {
+    this.listExpanded = !this.listExpanded;
+    this.syncCollapsibleUI();
+    if (this.listExpanded) {
+      this.applyFiltersAndRenderTable();
+    }
   },
 
   syncCollapsibleUI() {
     const cfgBody = document.getElementById('supply-items-body');
-    const cfgIcon = document.getElementById('supply-items-chevron');
+    const cfgChev = document.getElementById('supply-items-chevron');
     if (cfgBody) cfgBody.style.display = this.configExpanded ? 'block' : 'none';
-    if (cfgIcon) cfgIcon.setAttribute('data-lucide', this.configExpanded ? 'chevron-up' : 'chevron-down');
+    if (cfgChev) cfgChev.textContent = this.configExpanded ? '▴' : '▾';
 
     const recBody = document.getElementById('supply-reconcile-body');
-    const recIcon = document.getElementById('supply-reconcile-chevron');
+    const recChev = document.getElementById('supply-reconcile-chevron');
     if (recBody) recBody.style.display = this.reconcileExpanded ? 'block' : 'none';
-    if (recIcon) recIcon.setAttribute('data-lucide', this.reconcileExpanded ? 'chevron-up' : 'chevron-down');
+    if (recChev) recChev.textContent = this.reconcileExpanded ? '▴' : '▾';
 
-    if (window.lucide) lucide.createIcons();
+    const listBody = document.getElementById('supply-full-list-body');
+    const listChev = document.getElementById('supply-list-chevron');
+    if (listBody) listBody.style.display = this.listExpanded ? 'block' : 'none';
+    if (listChev) listChev.textContent = this.listExpanded ? '▴' : '▾';
   },
 
   resetFilters() {
@@ -282,7 +324,6 @@ const AgriSupplies = {
         card.scrollIntoView({ behavior: 'smooth', block: 'start' });
       }
     }
-    if (window.lucide) lucide.createIcons();
   },
 
   clearSelectedFarmer() {
@@ -391,7 +432,7 @@ const AgriSupplies = {
       `;
     }).join('');
 
-    // 2. Per-plot detail table
+    // 2. Per-plot detail rows (desktop table) + mobile cards (no horizontal scroll!)
     const lotRowsHtml = g.plots.map((p, idx) => {
       const area = parseFloat(p.tong_dt) || 0;
       const calc = AgriData.calculateSupplyRow(area, activeItems);
@@ -415,6 +456,33 @@ const AgriSupplies = {
       `;
     }).join('');
 
+    const lotCardsHtml = g.plots.map((p, idx) => {
+      const area = parseFloat(p.tong_dt) || 0;
+      const calc = AgriData.calculateSupplyRow(area, activeItems);
+      const dist = this.getPlotDistribution(campaign, p.id);
+      const isRec = dist.status === 'received';
+      return `
+        <div class="supply-lot-card ${isRec ? 'done' : ''}">
+          <div class="supply-lot-card-top">
+            <div>
+              <span class="badge badge-blue" style="font-size:0.75rem;">${this.escapeHtml(p.xu_dong || '-')}</span>
+              <strong style="margin-left:6px; font-size:0.9rem;">${this.fmtNum(area, 0)} m²</strong>
+              <small style="color:var(--text-muted);">(${this.fmtNum(area / 500, 2)} sào)</small>
+              <div style="font-size:0.8rem; color:var(--text-muted); margin-top:2px;">STT ${this.escapeHtml(String(p.stt || idx + 1))} • Chủ đất: <strong style="color:var(--text-main);">${this.escapeHtml(p.chu_ruong || '-')}</strong></div>
+            </div>
+            ${canEdit ? `
+              <button type="button" class="btn btn-sm ${isRec ? 'badge-received' : 'badge-pending'}" style="padding:6px 10px; font-size:0.76rem; flex-shrink:0;" onclick="AgriSupplies.togglePlotDistribution('${this.escapeHtml(String(p.id))}')">
+                ${isRec ? '✓ Đã phát' : 'Phát lô này'}
+              </button>
+            ` : `<span class="badge ${isRec ? 'badge-received' : 'badge-pending'}">${isRec ? 'Đã nhận' : 'Chưa nhận'}</span>`}
+          </div>
+          <div class="supply-lot-chips">
+            ${calc.breakdown.map(b => `<span class="supply-lot-chip">${this.escapeHtml(b.name)}: <strong>${this.fmtNum(b.qty_display, b.decimals)}</strong> ${this.escapeHtml(b.unit)}</span>`).join('')}
+          </div>
+        </div>
+      `;
+    }).join('');
+
     container.innerHTML = `
       <div class="supply-detail-inner">
         <div class="supply-detail-head">
@@ -433,18 +501,17 @@ const AgriSupplies = {
           <div class="supply-detail-actions">
             ${canEdit ? `
               <button type="button" class="btn ${allRec ? 'btn-outline' : 'btn-emerald'}" style="font-weight:800;" onclick="AgriSupplies.toggleFarmerDistribution(decodeURIComponent('${encodedFarmer}'))">
-                <i data-lucide="${allRec ? 'rotate-ccw' : 'check-check'}"></i>
-                ${allRec ? 'Hoàn tác chưa nhận' : 'Đã phát đủ cho hộ'}
+                ${allRec ? '↺ Hoàn tác chưa nhận' : '✓✓ Đã phát đủ cho hộ'}
               </button>
             ` : ''}
             <button type="button" class="btn btn-outline" onclick="AgriSupplies.previewFarmerSlip(decodeURIComponent('${encodedFarmer}'))">
-              <i data-lucide="printer"></i> In Phiếu
+              🖨 In Phiếu
             </button>
             <button type="button" class="btn" style="background:#0068FF; color:#fff;" onclick="AgriSupplies.openZaloPreview(decodeURIComponent('${encodedFarmer}'))">
-              <i data-lucide="message-circle"></i> Zalo
+              💬 Zalo
             </button>
             <button type="button" class="btn btn-outline" style="padding:6px 10px;" onclick="AgriSupplies.clearSelectedFarmer()" title="Đóng xem nhanh">
-              <i data-lucide="x"></i>
+              ✕
             </button>
           </div>
         </div>
@@ -453,7 +520,8 @@ const AgriSupplies = {
         <div class="supply-qty-grid">${qtyTilesHtml}</div>
 
         <div class="supply-qty-section-title" style="margin-top:12px;">Chi tiết từng lô & chủ đất của hộ ${this.escapeHtml(g.farmer_name)}:</div>
-        <div class="table-responsive">
+        <div class="supply-lot-cards">${lotCardsHtml}</div>
+        <div class="table-responsive supply-detail-table-wrap">
           <table class="data-table supply-detail-table">
             <thead>
               <tr>
@@ -512,10 +580,9 @@ const AgriSupplies = {
 
     this.renderCampaignMetaBanner(campaign, allPlots);
     this.renderFarmerLookupPanel(campaign, allPlots, activeItems);
-    this.renderSupplyItemsGrid(campaign);
+    if (this.configExpanded) this.renderSupplyItemsGrid(campaign);
     this.populateZoneFilter(campaign, allPlots);
     this.applyFiltersAndRenderTable();
-    if (window.lucide) lucide.createIcons();
   },
 
   renderActionButtonsVisibility() {
@@ -537,9 +604,24 @@ const AgriSupplies = {
 
   renderCampaignBar() {
     const bar = document.getElementById('supply-campaign-bar');
-    if (!bar) return;
-
+    const sel = document.getElementById('supply-campaign-select');
     const campaigns = AgriData.getSupplyCampaigns();
+
+    if (sel) {
+      if (!campaigns.length) {
+        sel.innerHTML = '<option value="">Chưa có mô hình cấp phát</option>';
+      } else {
+        sel.innerHTML = campaigns.map(c => {
+          const isActive = c.id === this.activeCampaignId;
+          const plots = this.getCampaignPlots(c);
+          const areaHa = plots.reduce((s, p) => s + (parseFloat(p.tong_dt) || 0), 0) / 10000;
+          return `<option value="${this.escapeHtml(c.id)}" ${isActive ? 'selected' : ''}>${this.escapeHtml(c.name)} (${plots.length} lô • ${areaHa.toFixed(2)} ha)</option>`;
+        }).join('');
+        if (this.activeCampaignId) sel.value = this.activeCampaignId;
+      }
+    }
+
+    if (!bar) return;
     if (!campaigns.length) {
       bar.innerHTML = '<span style="font-size:0.84rem; color:var(--text-muted);">Chưa có đợt cấp phát nào.</span>';
       return;
@@ -553,10 +635,10 @@ const AgriSupplies = {
       const pct = plots.length > 0 ? Math.round((receivedCount / plots.length) * 100) : 0;
 
       return `
-        <button type="button" class="supply-campaign-pill ${isActive ? 'active' : ''}" onclick="AgriSupplies.selectCampaign('${this.escapeHtml(c.id)}')">
-          <div class="supply-pill-title">${this.escapeHtml(c.name)}</div>
+        <button type="button" class="supply-campaign-pill ${isActive ? 'active' : ''}" data-campaign-id="${this.escapeHtml(c.id)}">
+          <div class="supply-pill-title">${isActive ? '● ' : ''}${this.escapeHtml(c.name)}</div>
           <div class="supply-pill-meta">
-            <span><i data-lucide="calendar" style="width:11px;height:11px;"></i> ${this.escapeHtml(c.season || '')}</span>
+            <span>📅 ${this.escapeHtml(c.season || '')}</span>
             <span>• ${plots.length} lô (${areaHa.toFixed(2)} ha)</span>
             <span>• ${pct}% đã phát</span>
           </div>
@@ -605,12 +687,8 @@ const AgriSupplies = {
             </div>
             ${canAdmin ? `
               <div style="display:flex; gap:4px; align-items:center;">
-                <button class="btn btn-outline btn-sm" style="padding:3px 6px;" onclick="AgriSupplies.openItemModal('${this.escapeHtml(it.id)}')" title="Sửa định mức / đơn giá">
-                  <i data-lucide="edit-2" style="width:12px;height:12px;"></i>
-                </button>
-                <button class="btn btn-outline btn-sm" style="padding:3px 6px; color:#ef4444;" onclick="AgriSupplies.deleteItem('${this.escapeHtml(it.id)}')" title="Xóa vật tư">
-                  <i data-lucide="trash-2" style="width:12px;height:12px;"></i>
-                </button>
+                <button class="btn btn-outline btn-sm" style="padding:3px 7px;" onclick="AgriSupplies.openItemModal('${this.escapeHtml(it.id)}')" title="Sửa định mức / đơn giá">✎</button>
+                <button class="btn btn-outline btn-sm" style="padding:3px 7px; color:#ef4444;" onclick="AgriSupplies.deleteItem('${this.escapeHtml(it.id)}')" title="Xóa vật tư">🗑</button>
               </div>
             ` : ''}
           </div>
@@ -622,8 +700,7 @@ const AgriSupplies = {
             <div>
               ${canAdmin ? `
                 <button class="btn btn-sm ${it.is_active ? 'btn-emerald' : 'btn-outline'}" style="font-size:0.72rem; padding:4px 8px;" onclick="AgriSupplies.toggleItem('${this.escapeHtml(it.id)}')">
-                  <i data-lucide="${it.is_active ? 'check-circle' : 'pause-circle'}" style="width:12px;height:12px;"></i>
-                  ${it.is_active ? 'Đang cấp' : 'Tạm ẩn'}
+                  ${it.is_active ? '✓ Đang cấp' : '⏸ Tạm ẩn'}
                 </button>
               ` : `
                 <span class="badge ${it.is_active ? 'badge-emerald' : ''}" style="font-size:0.72rem;">${it.is_active ? 'Đang cấp' : 'Tạm ẩn'}</span>
@@ -659,7 +736,9 @@ const AgriSupplies = {
     const zoneFilter = document.getElementById('supplies-zone-filter')?.value || '';
     const statusFilter = document.getElementById('supplies-status-filter')?.value || '';
 
-    this.renderReconcileTable(campaign, allPlots, activeItems);
+    if (this.reconcileExpanded) {
+      this.renderReconcileTable(campaign, allPlots, activeItems);
+    }
 
     this.filteredRows = allPlots.filter(p => {
       if (zoneFilter && String(p.xu_dong || '').trim() !== zoneFilter) return false;
@@ -683,8 +762,9 @@ const AgriSupplies = {
     this.filteredFarmerGroups = this.buildFarmerGroups(this.filteredRows, campaign, activeItems);
 
     this.updateStats(this.filteredRows, campaign, activeItems);
-    this.renderTable(campaign, activeItems);
-    if (window.lucide) lucide.createIcons();
+    if (this.listExpanded) {
+      this.renderTable(campaign, activeItems);
+    }
   },
 
   updateStats(rows, campaign, activeItems) {
@@ -915,8 +995,7 @@ const AgriSupplies = {
             <td class="center-cell">
               ${canEdit ? `
                 <button type="button" class="btn btn-sm ${isRec ? 'badge-received' : 'badge-pending'}" style="padding:4px 8px; font-size:0.72rem; cursor:pointer;" onclick="AgriSupplies.togglePlotDistribution('${this.escapeHtml(String(p.id))}')">
-                  <i data-lucide="${isRec ? 'check-circle' : 'clock'}" style="width:11px;height:11px;"></i>
-                  ${isRec ? 'Đã nhận' : 'Chưa nhận'}
+                  ${isRec ? '✓ Đã nhận' : '⏳ Chưa nhận'}
                 </button>
               ` : `
                 <span class="badge ${isRec ? 'badge-received' : 'badge-pending'}">${isRec ? 'Đã nhận' : 'Chưa nhận'}</span>
@@ -924,12 +1003,8 @@ const AgriSupplies = {
             </td>
             <td class="center-cell">
               <div style="display:flex; gap:4px; justify-content:center;">
-                <button class="btn btn-outline btn-sm" style="padding:4px 6px;" onclick="AgriSupplies.previewFarmerSlip(decodeURIComponent('${encodedFarmer}'))" title="In phiếu cấp phát hộ">
-                  <i data-lucide="printer" style="width:12px;height:12px;"></i>
-                </button>
-                <button class="btn btn-sm" style="background:#0068FF; color:#fff; padding:4px 6px;" onclick="AgriSupplies.openZaloPreview(decodeURIComponent('${encodedFarmer}'))" title="Gửi Zalo định mức">
-                  <i data-lucide="message-circle" style="width:12px;height:12px;"></i>
-                </button>
+                <button class="btn btn-outline btn-sm" style="padding:4px 7px;" onclick="AgriSupplies.previewFarmerSlip(decodeURIComponent('${encodedFarmer}'))" title="In phiếu cấp phát hộ">🖨</button>
+                <button class="btn btn-sm" style="background:#0068FF; color:#fff; padding:4px 7px;" onclick="AgriSupplies.openZaloPreview(decodeURIComponent('${encodedFarmer}'))" title="Gửi Zalo định mức">💬</button>
               </div>
             </td>
           </tr>
@@ -1011,8 +1086,7 @@ const AgriSupplies = {
             <td class="center-cell">
               ${canEdit ? `
                 <button type="button" class="btn btn-sm ${allReceived ? 'badge-received' : 'badge-pending'}" style="padding:4px 8px; font-size:0.72rem; cursor:pointer;" onclick="AgriSupplies.toggleFarmerDistribution(decodeURIComponent('${encodedFarmer}'))" title="Bấm để đánh dấu phát đủ / hoàn tác cả hộ">
-                  <i data-lucide="${allReceived ? 'check-circle' : 'clock'}" style="width:11px;height:11px;"></i>
-                  ${allReceived ? `Đã đủ (${g.received_plots}/${g.plots.length})` : (partial ? `Một phần (${g.received_plots}/${g.plots.length})` : `Chưa nhận (${g.received_plots}/${g.plots.length})`)}
+                  ${allReceived ? `✓ Đã đủ (${g.received_plots}/${g.plots.length})` : (partial ? `🟡 Một phần (${g.received_plots}/${g.plots.length})` : `⏳ Chưa nhận (${g.received_plots}/${g.plots.length})`)}
                 </button>
               ` : `
                 <span class="badge ${allReceived ? 'badge-received' : 'badge-pending'}">${g.received_plots}/${g.plots.length} lô</span>
@@ -1020,12 +1094,8 @@ const AgriSupplies = {
             </td>
             <td class="center-cell">
               <div style="display:flex; gap:4px; justify-content:center;">
-                <button class="btn btn-outline btn-sm" style="padding:4px 7px;" onclick="AgriSupplies.previewFarmerSlip(decodeURIComponent('${encodedFarmer}'))" title="Xem & In phiếu cấp phát">
-                  <i data-lucide="printer" style="width:12px;height:12px;"></i> Phiếu
-                </button>
-                <button class="btn btn-sm" style="background:#0068FF; color:#fff; padding:4px 7px;" onclick="AgriSupplies.openZaloPreview(decodeURIComponent('${encodedFarmer}'))" title="Copy & gửi Zalo">
-                  <i data-lucide="message-circle" style="width:12px;height:12px;"></i>
-                </button>
+                <button class="btn btn-outline btn-sm" style="padding:4px 7px;" onclick="AgriSupplies.previewFarmerSlip(decodeURIComponent('${encodedFarmer}'))" title="Xem & In phiếu cấp phát">🖨 Phiếu</button>
+                <button class="btn btn-sm" style="background:#0068FF; color:#fff; padding:4px 7px;" onclick="AgriSupplies.openZaloPreview(decodeURIComponent('${encodedFarmer}'))" title="Copy & gửi Zalo">💬</button>
               </div>
             </td>
           </tr>
@@ -1057,7 +1127,7 @@ const AgriSupplies = {
 
     const current = this.getPlotDistribution(campaign, plotId);
     const nextStatus = current.status === 'received' ? 'pending' : 'received';
-    const officer = (window.AgriAuth && AgriAuth.currentUser) ? AgriAuth.currentUser.fullname : 'Cán bộ cấp phát';
+    const officer = (window.AgriAuth && window.AgriAuth.currentUser) ? window.AgriAuth.currentUser.fullname : 'Cán bộ cấp phát';
     const plot = this.getCampaignPlots(campaign).find(p => String(p.id) === String(plotId));
 
     AgriData.setSupplyDistribution(campaign.id, [plotId], nextStatus, {
@@ -1086,7 +1156,7 @@ const AgriSupplies = {
 
     const allReceived = group.received_plots === group.plots.length;
     const nextStatus = allReceived ? 'pending' : 'received';
-    const officer = (window.AgriAuth && AgriAuth.currentUser) ? AgriAuth.currentUser.fullname : 'Cán bộ cấp phát';
+    const officer = (window.AgriAuth && window.AgriAuth.currentUser) ? window.AgriAuth.currentUser.fullname : 'Cán bộ cấp phát';
     const ids = group.plots.map(p => String(p.id));
 
     AgriData.setSupplyDistribution(campaign.id, ids, nextStatus, {
@@ -1118,7 +1188,7 @@ const AgriSupplies = {
     }
     if (!confirm(`Đánh dấu ĐÃ NHẬN vật tư cho ${pendingIds.length} lô đang lọc?`)) return;
 
-    const officer = (window.AgriAuth && AgriAuth.currentUser) ? AgriAuth.currentUser.fullname : 'Cán bộ cấp phát';
+    const officer = (window.AgriAuth && window.AgriAuth.currentUser) ? window.AgriAuth.currentUser.fullname : 'Cán bộ cấp phát';
     AgriData.setSupplyDistribution(campaign.id, pendingIds, 'received', { officer_name: officer });
     if (window.AgriAuth) {
       AgriAuth.logActivity('CẤP PHÁT VẬT TƯ', `Chốt đã nhận hàng loạt ${pendingIds.length} lô trong đợt "${campaign.name}"`);
