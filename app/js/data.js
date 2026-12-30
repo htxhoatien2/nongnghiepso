@@ -350,6 +350,190 @@ const AgriData = {
     }));
   },
 
+  getExactHG383Rows() {
+    const raw = [
+      ['01', 'Đặng Hiệp', 'Đặng Hiệp', 'Lô 11 Thổ', 510],
+      ['02', 'Nguyễn Thị Chuốt', 'Đặng Hiệp', 'Lô 11 Thổ', 500],
+      ['03', 'Nguyễn Minh Tâm', 'Võ Thị Huệ', 'Lô 11 Thổ', 810],
+      ['04', 'Võ Dự', 'Võ Thị Thủy', 'Lô 11 Thổ', 1000],
+      ['05', 'Đặng Thị Hoa', 'Đặng Thị Hoa', 'Lô 11 Thổ', 645],
+      ['06', 'Nguyễn Kiện', 'Đặng Thị Ngọc Bích', 'Lô 11 Thổ', 440],
+      ['07', 'Đặng Lào', 'Đặng Lào', 'Lô 11 Thổ', 465],
+      ['08', 'Đặng Quang - Hoài', 'Đặng Quang - Hoài', 'Lô 11 Thổ', 905],
+      ['09', 'Võ Nha', 'Võ Đình Nguyên', 'Lô 11 Thổ', 1000],
+      ['10', 'Nguyễn Quang Thơ', 'Đặng Quang - Hoài', 'Lô 11 Thổ', 720],
+      ['11', 'Phạm Giàu', 'Phạm Rô', 'Lô 12 Thổ', 570],
+      ['12', 'Đặng Phước', 'Lê Thị Tằm', 'Lô 12 Thổ', 495],
+      ['13', 'Lê Trình', 'Đặng Thứ', 'Lô 12 Thổ', 1000],
+      ['14', 'Bùi Thị Gái', 'Đặng Thứ', 'Lô 12 Thổ', 715],
+      ['15', 'Đặng Đoàn', 'Đặng Quang Viên', 'Lô 12 Thổ', 1000],
+      ['16', 'Đặng La', 'Đặng Sanh', 'Lô 12 Thổ', 1240],
+      ['17', 'Đặng Quang Viên', 'Đặng Quang Viên', 'Lô 12 Thổ', 510],
+      ['18', 'Trương Thị Phượng', 'Võ Thị Thu', 'Lô 12 Thổ', 460],
+      ['19', 'Võ Miên', 'Võ Thành Trưởng', 'Lô 12 Thổ', 1030],
+      ['20', 'Võ Tuấn Hải', 'Võ Thành Trưởng', 'Lô 12 Thổ', 590],
+      ['21', 'Đặng Thị Kiệu', 'Đặng Chinh', 'Lô 14 Thổ', 463],
+      ['22', 'Đặng Chinh', 'Đặng Chinh', 'Lô 14 Thổ', 515],
+      ['23', 'Phạm Thước', 'Phạm Văn Tiến', 'Lô 14 Thổ', 566],
+      ['24', 'Đặng Thị Tâm', 'Đặng Điền', 'Lô 14 Thổ', 412],
+      ['25', 'Đặng Thị Thi', 'Đặng Thị Thi', 'Lô 14 Thổ', 566],
+      ['26', 'Võ Nha', 'Nguyễn Sự', 'Lô 14 Thổ', 412],
+      ['27', 'Đinh Nghiêm', 'Đinh Lệ', 'Lô 14 Thổ', 517],
+      ['28', 'Đặng Thị Hoa', 'Đặng Thị Hoa', 'Lô 14 Thổ', 309],
+      ['29', 'Trần Thị Nga', 'Đặng Văn Dũng', 'Lô 14 Thổ', 412],
+      ['30', 'Đặng Dốn', 'Đặng Dốn', 'Lô 14 Thổ', 511],
+      ['31', 'Phạm Công Anh', 'Đặng Tân', 'Lô 14 Thổ', 309],
+      ['32', 'Nguyễn Quang Thơ', 'Đặng Toàn', 'Lô 14 Thổ', 412],
+      ['33', 'Nguyễn Keo', 'Nguyễn Đức Thanh', 'Lô 14 Thổ', 758],
+      ['34', 'Võ Thị Bút', 'Đặng Lào', 'Lô 14 Thổ', 515],
+      ['35', 'Thái Thị Tuyết', 'Đặng Thiệu', 'Lô 14 Thổ', 515],
+      ['36', 'Đặng Hiền', 'Đặng Điền', 'Lô 14 Thổ', 568],
+      ['37', 'Đặng Điền', 'Đặng Điền', 'Lô 14 Thổ', 565],
+      ['38', 'Võ Thanh Long', 'Võ Thanh Long', 'Lô 14 Thổ', 509],
+      ['39', 'Võ Hiệu', 'Võ Hoàng', 'Lô 14 Thổ', 505],
+      ['40', 'Trương Thị Phượng', 'Võ Tiến Dũng', 'Lô 15 Thổ', 400],
+      ['41', 'Dương Thị Tâm', 'Dương Thị Tâm', 'Lô 15 Thổ', 512],
+      ['42', 'Đặng Thị Tựu', 'Đặng Thị Tựu', 'Lô 15 Thổ', 500],
+      ['43', 'Phạm Công Anh', 'Đặng Tân', 'Lô 15 Thổ', 765],
+      ['44', 'Võ Khải', 'Võ Thị Lịch', 'Lô 15 Thổ', 1000],
+      ['45', 'Võ Sáu', 'Võ Sáu', 'Lô 15 Thổ', 852],
+      ['46', 'Lê Duy Mỹ', 'Đặng Văn Bảy', 'Lô 16 Thổ', 1200],
+      ['47', 'Đặng Điền', 'Đặng Điền', 'Lô 16 Thổ', 1020],
+      ['48', 'Võ Thị Bút', 'Phạm Trung', 'Lô 16 Thổ', 600],
+      ['49', 'Đặng Thọ', 'Đặng Thọ', 'Lô 16 Thổ', 400],
+      ['50', 'Đặng Văn Bảy', 'Đặng Văn Bảy', 'Lô 16 Thổ', 850],
+      ['51', 'Đặng Văn Bảy', 'Đặng Văn Bảy', 'Lô 17 Thổ', 960],
+      ['52', 'Đặng Thị Tâm', 'Đặng Văn Bảy', 'Lô 17 Thổ', 885],
+      ['53', 'Đặng Soạn', 'Đặng Văn Quân', 'Lô 18 Thổ', 980],
+      ['54', 'Đặng Thứ', 'Đặng Văn Quân', 'Lô 18 Thổ', 480],
+      ['55', 'Nguyễn Thị Hào', 'Đặng Thị Tâm', 'Lô 18 Thổ', 610],
+      ['56', 'Võ Diên', 'Đặng Tân', 'Lô 18 Thổ', 885],
+      ['57', 'Võ Văn Vũ', 'Đặng Tân', 'Lô 18 Thổ', 685],
+      ['58', 'Phan Thị Thời', 'Đặng Văn Bảy', 'Lô 18 Thổ', 580],
+      ['59', 'Đặng Thứ', 'Đặng Thứ', 'Lô 18 Thổ', 650],
+      ['60', 'Đặng Thị Bạn', 'Phạm Nhân', 'Lô 19 Thổ', 1000],
+      ['61', 'Đặng Đa', 'Đặng Lạc', 'Lô 19 Thổ', 1200],
+      ['62', 'Đặng Lộc', 'Đặng Lộc', 'Lô 19 Thổ', 500],
+      ['63', 'Phạm Kim Sơn', 'Đặng Hiệp', 'Lô 19 Thổ', 900],
+      ['64', 'Phạm Văn Quang', 'Phạm Văn Quang', 'Lô 19 Thổ', 1000],
+      ['65', 'Võ Kỳ', 'Võ Kỳ', 'Lô 19 Thổ', 500],
+      ['66', 'Võ Di', 'Võ Tiến Dũng', 'Lô 19 Thổ', 600],
+      ['67', 'Nguyễn Thị Bình', 'Nguyễn Thị Bình', 'Lô 20 Thổ', 885],
+      ['68', 'Phạm Ngữ', 'Võ Trung Thành', 'Lô 20 Thổ', 805],
+      ['69', 'Nguyễn Ngọc Ngân', 'Đặng Thị Tương', 'Lô 20 Thổ', 915],
+      ['70', 'Nguyễn Kiện', 'Nguyễn Kiện', 'Lô 20 Thổ', 600],
+      ['71', 'Đặng Văn Bảy', 'Đặng Văn Bảy', 'Lô 20 Thổ', 1255],
+      ['72', 'Đặng Thị Nhí', 'Đặng Thị Nhí', 'Lô 21 Thổ', 500],
+      ['73', 'Võ Trung Thành', 'Võ Trung Thành', 'Lô 21 Thổ', 508],
+      ['74', 'Nguyễn Ngọc Ngân', 'Đặng Thị Tương', 'Lô 21 Thổ', 277],
+      ['75', 'Đặng Thị Nhí', 'Hồ Thị Vân', 'Lô 21 Thổ', 705],
+      ['76', 'Võ Nhân', 'Hồ Thị Vân', 'Lô 21 Thổ', 560],
+      ['77', 'Đặng Thị Sim', 'Đặng Thị Sim', 'Lô 22 Thổ', 750],
+      ['78', 'Hồ Thị Liên', 'Hồ Thị Vân', 'Lô 22 Thổ', 750],
+      ['79', 'Phạm Thị Pha', 'Phạm Thị Pha', 'Lô 22 Thổ', 1000],
+      ['80', 'Đặng Thị Thi', 'Đặng Văn Quân', 'Lô 22 Thổ', 750],
+      ['81', 'Phạm Thị Lang', 'Phạm Xong', 'Lô 22 Thổ', 505],
+      ['82', 'Nguyễn Thị Hào', 'Phạm Xong', 'Lô 22 Thổ', 510],
+      ['83', 'Phạm Thị Liên', 'Phạm Xong', 'Lô 22 Thổ', 500],
+      ['84', 'Võ Nhân', 'Đặng Toàn', 'Lô 22 Thổ', 705],
+      ['85', 'Võ Long', 'Đặng Toàn', 'Lô 22 Thổ', 721],
+      ['86', 'Đặng Hiền', 'Võ Thị Thu', 'Lô 23 Thổ', 520],
+      ['87', 'Đặng Thị Kiệu', 'Võ Thị Thu', 'Lô 23 Thổ', 500],
+      ['88', 'Võ Dự', 'Đặng Văn Quân', 'Lô 23 Thổ', 500],
+      ['89', 'Đặng Văn Đối', 'Hồ Thị Vân', 'Lô 23 Thổ', 1200],
+      ['90', 'Đặng Chinh', 'Đặng Toàn', 'Lô 23 Thổ', 465],
+      ['91', 'Đặng Toàn', 'Đặng Toàn', 'Lô 23 Thổ', 510],
+      ['92', 'Nguyễn Thị Phúc', 'Đặng Toàn', 'Lô 23 Thổ', 510],
+      ['93', 'Đặng Tàu', 'Đặng Toàn', 'Lô 23 Thổ', 500],
+      ['94', 'Võ Diên', 'Đặng Văn Dũng', 'Lô 23 Thổ', 688],
+      ['95', 'Phạm Thị Pha', 'Phạm Thị Pha', 'Lô 9-Lúa', 300],
+      ['96', 'Nguyễn Thị Chuốt', 'Đặng Hiệp', 'Lô 9-Lúa', 340],
+      ['97', 'Võ Diên', 'Đặng Hiệp', 'Lô 9-Lúa', 400],
+      ['98', 'Đặng Đa', 'Võ Thị Lịch', 'Lô 9-Lúa', 420],
+      ['99', 'Lê Duy Mỹ', 'Lê Duy Mỹ', 'Lô 9-Lúa', 470],
+      ['100', 'Nguyễn Thị Bình', 'Nguyễn Thị Bình', 'Lô 9-Lúa', 300],
+      ['101', 'Đặng Toản', 'Nguyễn Thị Bình', 'Lô 9-Lúa', 350],
+      ['102', 'Nguyễn Nghĩa', 'Nguyễn Đức Thanh', 'Lô 9-Lúa', 650],
+      ['103', 'Võ Thị Chi', 'Võ Thị Chi', 'Lô 9-Lúa', 300],
+      ['104', 'Đặng Văn Đối', 'Đặng Văn Đối', 'Lô 9-Lúa', 650],
+      ['105', 'Nguyễn Ngọc Quý', 'Nguyễn Ngọc Quý', 'La Châu', 662],
+      ['106', 'Đặng Văn Em', 'Đặng Văn Em', 'La Châu', 500],
+      ['107', 'Phùng Thị Nga', 'Đặng Công Khanh', 'La Châu', 435],
+      ['108', 'Đặng Điện', 'Đặng Minh Thành', 'La Châu', 583],
+      ['109', 'Nguyễn Thị Thu Nga', 'Nguyễn Thị Thu Nga', 'La Châu', 315],
+      ['110', 'Nguyễn Thị Thịnh', 'Đặng Ngọc Long', 'La Châu', 750],
+      ['111', 'Nguyễn Thị Chuốt', 'Ngô Thanh Hùng', 'La Châu', 400],
+      ['112', 'Nguyễn Thị Xí', 'Ngô Thanh Hùng', 'La Châu', 140],
+      ['113', 'Phạm Thị Như', 'Phạm Thị Như', 'La Châu', 260],
+      ['114', 'Võ Đình Phú', 'Đặng Văn Thống', 'La Châu', 570],
+      ['115', 'Nguyễn Phượng', 'Đặng Văn Thống', 'La Châu', 535],
+      ['116', 'Nguyễn Phương', 'Nguyễn Phương', 'La Châu', 710],
+      ['117', 'Trần Thị Huệ', 'Trần Thị Huệ', 'La Châu', 784],
+      ['118', 'Đặng Thành', 'Đặng Thành', 'La Châu', 750],
+      ['119', 'Đinh Thị Em', 'Đinh Thị Em', 'La Châu', 705],
+      ['120', 'Đặng Thị Nhường', 'Lê Thị Thanh', 'La Châu', 370],
+      ['121', 'Lê Thị Thanh', 'Lê Thị Thanh', 'La Châu', 530],
+      ['122', 'Võ Trợ', 'Đặng Văn Dũng (Tổ 3)', 'La Châu', 480],
+      ['123', 'Võ Sản', 'Võ Sản', 'La Châu', 460],
+      ['124', 'Nguyễn Tàu', 'Nguyễn Tàu', 'La Châu', 770],
+      ['125', 'Nguyễn Phương', 'Nguyễn Phương', 'La Châu', 600],
+      ['126', 'Võ Văn Phi Hùng', 'Võ Văn Phi Hùng', 'La Châu', 800],
+      ['127', 'Đặng Hiển', 'Đặng Văn Dũng (Tổ 3)', 'La Châu', 450],
+      ['128', 'Lê Thị Thanh', 'Lê Thị Thanh', 'La Châu', 940],
+      ['129', 'Nguyễn Thị Anh', 'Nguyễn Thị Anh', 'La Châu', 495],
+      ['130', 'Nguyễn Yên', 'Đinh Thị Em', 'La Châu', 230],
+      ['131', 'Đinh Thị Em', 'Đinh Thị Em', 'La Châu', 265],
+      ['132', 'Phạm Thị Tý', 'Nguyễn Hơn', 'La Châu', 1232],
+      ['133', 'Nguyễn Thị Vọng', 'Đặng Ký', 'La Châu', 840],
+      ['134', 'Đặng Lư', 'Nguyễn Mỹ', 'La Châu', 500],
+      ['135', 'Nguyễn Thuận', 'Nguyễn Thuận', 'La Châu', 1142],
+      ['136', 'Đặng Thị Tuôi', 'Nguyễn Thị Kiêu', 'La Châu', 575],
+      ['137', 'Mã Văn Cường', 'Đặng Tiếu', 'La Châu', 500],
+      ['138', 'Nguyễn Thị Thịnh', 'Đặng Ngọc Long', 'La Châu', 500],
+      ['139', 'Đặng Ngọc Liên', 'Đặng Ngọc Liên', 'La Châu', 570],
+      ['140', 'Võ Đình Phú', 'Nguyễn Pháp', 'La Châu', 800],
+      ['141', 'Nguyễn Sàng', 'Nguyễn Anh Phúc', 'La Châu', 570],
+      ['142', 'Nguyễn Thị Mai', 'Nguyễn Thị Mai', 'La Châu', 940],
+      ['143', 'Đặng Thanh', 'Đặng Tấn', 'La Châu', 240],
+      ['144', 'Nguyễn Châu', 'Nguyễn Châu', 'La Châu', 560],
+      ['145', 'Nguyễn Nhựt', 'Nguyễn Nhựt', 'La Châu', 1200],
+      ['146', 'Đặng Điện', 'Đặng Ngọc Tiến', 'La Châu', 742],
+      ['147', 'Đặng Thanh', 'Đặng Tấn', 'La Châu', 438],
+      ['148', 'Đặng Tơ', 'Nguyễn Hùng Sơn', 'La Châu', 500],
+      ['149', 'Nguyễn Mỹ', 'Nguyễn Mỹ', 'La Châu', 510],
+      ['150', 'Lê Thị Thanh', 'Lê Thị Thanh', 'La Châu', 1026],
+      ['151', 'Võ Đình Phú', 'Võ Đình Phú', 'La Châu', 618],
+      ['152', 'Nguyễn Thị Miên', 'Đinh Thị Vân', 'La Châu', 382],
+      ['153', 'Đinh Thị Hường', 'Đinh Thị Hường', 'La Châu', 785],
+      ['154', 'Nguyễn Sàng', 'Nguyễn Sàng', 'La Châu', 105],
+      ['155', 'Nguyễn Phương', 'Nguyễn Phương', 'La Châu', 1568],
+      ['156', 'Đặng Thị Bích Sơn', 'Đặng Văn Dũng (Tổ 3)', 'La Châu', 784],
+      ['157', 'Lê Thị Thanh', 'Nguyễn Mộng Hùng', 'La Châu', 515],
+      ['158', 'Nguyễn Ngọc Bài', 'Nguyễn Ngọc Sơn', 'La Châu', 350],
+      ['159', 'Nguyễn Phượng', 'Nguyễn Phượng', 'La Châu', 1035],
+      ['160', 'Nguyễn Hường', 'Nguyễn Hường', 'La Châu', 1000],
+      ['161', 'Nguyễn Thị Ngự', 'Nguyễn Thị Hường', 'La Châu', 600],
+      ['162', 'Nguyễn Sảy', 'Nguyễn Hùng Sơn', 'La Châu', 650],
+      ['163', 'Nguyễn Hùng Sơn', 'Nguyễn Hùng Sơn', 'La Châu', 650],
+      ['164', 'Nguyễn Ngọc Bài', 'Nguyễn Ngọc Sơn', 'La Châu', 1100],
+      ['165', 'Phạm Phú Tế', 'Nguyễn Phương', 'La Châu', 810],
+      ['166', 'Nguyễn Thị Trung', 'Đặng Ngọc Liên', 'La Châu', 725],
+      ['167', 'Nguyễn Thị Huệ', 'Nguyễn Văn Vinh', 'La Châu', 640],
+      ['168', 'Nguyễn Thị Huệ', 'Nguyễn Văn Vinh', 'La Châu', 85],
+      ['169', 'Ngô Thị Thu Thảo', 'Ngô Thị Thu Thảo', 'La Châu', 750],
+      ['170', 'Nguyễn Thị Đinh', 'Nguyễn Thị Hiếu', 'La Châu', 500],
+      ['171', 'Nguyễn Thị Lan', 'Nguyễn Châu', 'La Châu', 500]
+    ];
+    return raw.map(([stt, chu_ruong, ho_sx, xu_dong, tong_dt]) => ({
+      id: 'hg_' + stt,
+      stt: stt,
+      chu_ruong: chu_ruong,
+      ho_sx: ho_sx,
+      xu_dong: xu_dong,
+      tong_dt: tong_dt
+    }));
+  },
+
   ensureSupplyData() {
     if (!this.data) this.data = {};
     const defaultBaoTieu = {
@@ -386,15 +570,16 @@ const AgriData = {
         'Lô 20 Thổ', 'Lô 21 Thổ', 'Lô 22 Thổ', 'Lô 23 Thổ',
         'Lô 9-Lúa', 'La Châu'
       ],
+      rows: this.getExactHG383Rows(),
       signer_left: 'ĐẠI DIỆN BND THÔN AN TRẠCH',
       signer_right: 'ĐẠI DIỆN HTX HÒA TIẾN 2',
       items: [
         { id: 'sup_hg383_seed', name: 'Giống HG383', rate_per_sao: 6, unit: 'kg', unit_price: 28000, decimals: 0, actual_issued: null, is_active: true },
-        { id: 'sup_hg383_hc15_1', name: 'HC15 (Đợt 1)', rate_per_sao: 50, unit: 'kg', unit_price: 4000, decimals: 0, actual_issued: null, is_active: true },
-        { id: 'sup_hg383_hc15_2', name: 'HC15 (Đợt 2)', rate_per_sao: 20, unit: 'kg', unit_price: 4000, decimals: 0, actual_issued: null, is_active: true },
-        { id: 'sup_hg383_ure', name: 'URE', rate_per_sao: 0, unit: 'kg', unit_price: 19000, decimals: 0, actual_issued: null, is_active: false },
-        { id: 'sup_hg383_lan', name: 'Lân', rate_per_sao: 0, unit: 'kg', unit_price: 11000, decimals: 0, actual_issued: null, is_active: false },
-        { id: 'sup_hg383_kali', name: 'Kali', rate_per_sao: 0, unit: 'kg', unit_price: 18000, decimals: 0, actual_issued: null, is_active: false }
+        { id: 'sup_hg383_hc15_1', name: 'HC15-1', rate_per_sao: 50, unit: 'kg', unit_price: 4000, decimals: 0, actual_issued: null, is_active: true },
+        { id: 'sup_hg383_hc15_2', name: 'HC15-2', rate_per_sao: 20, unit: 'kg', unit_price: 4000, decimals: 0, actual_issued: null, is_active: true },
+        { id: 'sup_hg383_ure', name: 'URE', rate_per_sao: 2.5, unit: 'kg', unit_price: 19000, decimals: 0, actual_issued: 580, is_active: true },
+        { id: 'sup_hg383_lan', name: 'Lân', rate_per_sao: 2, unit: 'kg', unit_price: 11000, decimals: 0, actual_issued: 510, is_active: true },
+        { id: 'sup_hg383_kali', name: 'Kali', rate_per_sao: 1.5, unit: 'kg', unit_price: 18000, decimals: 0, actual_issued: 340, is_active: true }
       ],
       distributions: {},
       created_at: new Date().toISOString()
@@ -402,11 +587,11 @@ const AgriData = {
 
     if (!this.data.supply_campaigns || !Array.isArray(this.data.supply_campaigns) || this.data.supply_campaigns.length === 0) {
       this.data.supply_campaigns = [defaultBaoTieu, defaultHG383];
-      this.data.supply_data_version = 2;
+      this.data.supply_data_version = 3;
       return;
     }
 
-    // Automatic upgrade to exact 186-row ThucPhat dataset while keeping user campaigns & distributions
+    // Automatic upgrade to exact datasets while keeping user campaigns & distributions
     let changed = false;
     if ((this.data.supply_data_version || 0) < 2) {
       const btIdx = this.data.supply_campaigns.findIndex(c => c.id === 'camp_baotieu_antrach');
@@ -423,6 +608,22 @@ const AgriData = {
         this.data.supply_campaigns.unshift(defaultBaoTieu);
       }
       this.data.supply_data_version = 2;
+      changed = true;
+    }
+
+    if ((this.data.supply_data_version || 0) < 3) {
+      const hgIdx = this.data.supply_campaigns.findIndex(c => c.id === 'camp_hg383_dx2627');
+      if (hgIdx >= 0) {
+        const existing = this.data.supply_campaigns[hgIdx];
+        this.data.supply_campaigns[hgIdx] = {
+          ...defaultHG383,
+          distributions: existing.distributions || {},
+          created_at: existing.created_at || defaultHG383.created_at
+        };
+      } else {
+        this.data.supply_campaigns.push(defaultHG383);
+      }
+      this.data.supply_data_version = 3;
       changed = true;
     }
 
