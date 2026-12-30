@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <title>AgriGIS - Quản Lý Nông Nghiệp & Bản Đồ Vùng Sản Xuất</title>
   
   <!-- PWA Manifest & Icons -->
@@ -58,20 +58,22 @@
   </script>
 
   <!-- Custom CSS with Cache Buster -->
-  <link rel="stylesheet" href="css/style.css?v=3.4.8">
+  <link rel="stylesheet" href="css/style.css?v=3.4.9">
 </head>
 <body class="light-mode">
   <div id="app" class="app-container">
     
     <!-- TOP HEADER -->
     <header class="app-header">
-      <div class="header-brand">
+      <div class="header-brand" onclick="App.switchTab('tab-home')" role="button" tabindex="0" title="Về Trang Chủ AgriGIS">
         <div class="brand-icon">
           <i data-lucide="sprout"></i>
         </div>
         <div class="brand-info">
           <h1 class="brand-title">AgriGIS Hòa Tiến</h1>
           <span class="brand-sub">Quản lý Sản xuất & Bản đồ Nông học</span>
+          <span id="mobile-header-title" class="mobile-header-title">Trang Chủ</span>
+          <span class="mobile-header-sub">AgriGIS • HTX Hòa Tiến 2</span>
         </div>
       </div>
 
@@ -94,11 +96,6 @@
           <span id="sync-status-dot" class="status-dot pulse-emerald"></span>
           <span id="sync-status-text" class="status-text">Trực tuyến</span>
         </div>
-
-        <!-- Mobile All-Modules Drawer Toggle (visible <= 768px) -->
-        <button type="button" class="header-btn mobile-only-btn" id="btn-mobile-modules-menu" onclick="App.toggleMobileModulesMenu(event)" title="Mở danh sách tất cả phân hệ">
-          <i data-lucide="layout-grid"></i>
-        </button>
 
         <!-- Dark/Light Mode Toggle -->
         <button class="header-btn" id="btn-theme-toggle" title="Đổi chế độ Sáng/Tối">
@@ -4105,55 +4102,85 @@
       </div>
     </div>
 
-    <!-- MOBILE ALL-MODULES QUICK DRAWER -->
-    <div id="mobile-modules-drawer" class="mobile-modules-drawer" style="display: none;">
+    <!-- MOBILE ALL-MODULES BOTTOM SHEET & BACKDROP -->
+    <div id="mobile-drawer-backdrop" class="mobile-drawer-backdrop" onclick="App.closeMobileModulesMenu()"></div>
+    <div id="mobile-modules-drawer" class="mobile-modules-drawer" aria-hidden="true">
+      <div class="mob-drawer-handle"></div>
       <div class="mob-drawer-header">
-        <strong>Danh Mục Phân Hệ AgriGIS</strong>
-        <button type="button" class="close-modal-btn" onclick="App.closeMobileModulesMenu()"><i data-lucide="x"></i></button>
+        <div>
+          <strong>Danh Mục Phân Hệ</strong>
+          <span class="mob-drawer-subtitle">Chọn nhanh nghiệp vụ HTX Hòa Tiến 2</span>
+        </div>
+        <button type="button" class="mob-drawer-close" onclick="App.closeMobileModulesMenu()" aria-label="Đóng menu"><i data-lucide="x"></i></button>
       </div>
-      <div class="mob-drawer-grid">
-        <button type="button" class="mob-drawer-item" data-tab="tab-home" onclick="App.switchTab('tab-home')">
-          <i data-lucide="home"></i><span>Trang Chủ</span>
-        </button>
-        <button type="button" class="mob-drawer-item" data-tab="tab-supplies" onclick="App.switchTab('tab-supplies')">
-          <i data-lucide="package"></i><span>Cấp Phát Vật Tư</span>
-        </button>
-        <button type="button" class="mob-drawer-item" data-tab="tab-services" onclick="App.switchTab('tab-services')">
-          <i data-lucide="calculator"></i><span>Phí & Dịch Vụ</span>
-        </button>
-        <button type="button" class="mob-drawer-item" data-tab="tab-purchasing" onclick="App.switchTab('tab-purchasing')">
-          <i data-lucide="scale"></i><span>Thu Mua Lúa</span>
-        </button>
-        <button type="button" class="mob-drawer-item" data-tab="tab-map" onclick="App.switchTab('tab-map')">
-          <i data-lucide="map"></i><span>Bản Đồ GIS</span>
-        </button>
-        <button type="button" class="mob-drawer-item" data-tab="tab-plots" onclick="App.switchTab('tab-plots')">
-          <i data-lucide="list"></i><span>Sổ Bộ Thửa</span>
-        </button>
-        <button type="button" class="mob-drawer-item" data-tab="tab-farmers" onclick="App.switchTab('tab-farmers')">
-          <i data-lucide="users"></i><span>Hộ Nông Dân</span>
-        </button>
-        <button type="button" class="mob-drawer-item" data-tab="tab-analytics" onclick="App.switchTab('tab-analytics')">
-          <i data-lucide="bar-chart-2"></i><span>Báo Cáo Thống Kê</span>
-        </button>
-        <button type="button" class="mob-drawer-item" data-tab="tab-admin" onclick="App.switchTab('tab-admin')">
-          <i data-lucide="shield-check"></i><span>Quản Trị Hệ Thống</span>
-        </button>
+
+      <div class="mob-drawer-group">
+        <div class="mob-drawer-group-title">Nghiệp vụ tại ruộng</div>
+        <div class="mob-drawer-grid">
+          <button type="button" class="mob-drawer-item" data-tab="tab-supplies" onclick="App.switchTab('tab-supplies')">
+            <span class="mob-drawer-icon tint-emerald"><i data-lucide="package"></i></span>
+            <span>Cấp Phát Vật Tư</span>
+          </button>
+          <button type="button" class="mob-drawer-item" data-tab="tab-purchasing" onclick="App.switchTab('tab-purchasing')">
+            <span class="mob-drawer-icon tint-amber"><i data-lucide="scale"></i></span>
+            <span>Thu Mua Lúa</span>
+          </button>
+          <button type="button" class="mob-drawer-item" data-tab="tab-services" onclick="App.switchTab('tab-services')">
+            <span class="mob-drawer-icon tint-teal"><i data-lucide="calculator"></i></span>
+            <span>Phí & Dịch Vụ</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="mob-drawer-group">
+        <div class="mob-drawer-group-title">Bản đồ &amp; Hồ sơ</div>
+        <div class="mob-drawer-grid">
+          <button type="button" class="mob-drawer-item" data-tab="tab-map" onclick="App.switchTab('tab-map')">
+            <span class="mob-drawer-icon tint-green"><i data-lucide="map"></i></span>
+            <span>Bản Đồ GIS</span>
+          </button>
+          <button type="button" class="mob-drawer-item" data-tab="tab-plots" onclick="App.switchTab('tab-plots')">
+            <span class="mob-drawer-icon tint-blue"><i data-lucide="list"></i></span>
+            <span>Sổ Bộ Thửa</span>
+          </button>
+          <button type="button" class="mob-drawer-item" data-tab="tab-farmers" onclick="App.switchTab('tab-farmers')">
+            <span class="mob-drawer-icon tint-indigo"><i data-lucide="users"></i></span>
+            <span>Hộ Nông Dân</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="mob-drawer-group">
+        <div class="mob-drawer-group-title">Điều hành &amp; Hệ thống</div>
+        <div class="mob-drawer-grid">
+          <button type="button" class="mob-drawer-item" data-tab="tab-home" onclick="App.switchTab('tab-home')">
+            <span class="mob-drawer-icon tint-slate"><i data-lucide="home"></i></span>
+            <span>Trang Chủ</span>
+          </button>
+          <button type="button" class="mob-drawer-item" data-tab="tab-analytics" onclick="App.switchTab('tab-analytics')">
+            <span class="mob-drawer-icon tint-violet"><i data-lucide="bar-chart-2"></i></span>
+            <span>Báo Cáo</span>
+          </button>
+          <button type="button" class="mob-drawer-item" data-tab="tab-admin" onclick="App.switchTab('tab-admin')">
+            <span class="mob-drawer-icon tint-rose"><i data-lucide="shield-check"></i></span>
+            <span>Quản Trị</span>
+          </button>
+        </div>
       </div>
     </div>
 
-    <!-- MOBILE CURVED BOTTOM NAVIGATION (THỨ TỰ: Trang chủ • Hộ dân • Bản đồ • Thu mua • Sổ thửa) -->
-    <nav class="app-mobile-nav" id="app-mobile-nav">
+    <!-- MOBILE BOTTOM NAVIGATION (5 NÚT: Trang chủ • Vật tư • Bản đồ • Thu mua • Phân hệ) -->
+    <nav class="app-mobile-nav" id="app-mobile-nav" aria-label="Điều hướng chính trên điện thoại">
       <!-- 1. Trang Chủ -->
       <button type="button" class="mob-nav-btn active" data-tab="tab-home" onclick="App.switchTab('tab-home')">
         <div class="mob-icon-wrap"><i data-lucide="home"></i></div>
         <span class="mob-label">Trang chủ</span>
       </button>
 
-      <!-- 2. Hộ Dân -->
-      <button type="button" class="mob-nav-btn" data-tab="tab-farmers" onclick="App.switchTab('tab-farmers')">
-        <div class="mob-icon-wrap"><i data-lucide="users"></i></div>
-        <span class="mob-label">Hộ dân</span>
+      <!-- 2. Cấp Phát Vật Tư -->
+      <button type="button" class="mob-nav-btn" data-tab="tab-supplies" onclick="App.switchTab('tab-supplies')">
+        <div class="mob-icon-wrap"><i data-lucide="package"></i></div>
+        <span class="mob-label">Vật tư</span>
       </button>
 
       <!-- 3. NÚT TRÒN NỔI Ở GIỮA: BẢN ĐỒ GIS -->
@@ -4164,16 +4191,16 @@
         <span class="mob-center-label">Bản đồ</span>
       </div>
 
-      <!-- 4. Thu Mua -->
+      <!-- 4. Thu Mua Lúa -->
       <button type="button" class="mob-nav-btn" data-tab="tab-purchasing" onclick="App.switchTab('tab-purchasing')">
-        <div class="mob-icon-wrap"><i data-lucide="truck"></i></div>
+        <div class="mob-icon-wrap"><i data-lucide="scale"></i></div>
         <span class="mob-label">Thu mua</span>
       </button>
 
-      <!-- 5. Sổ Thửa -->
-      <button type="button" class="mob-nav-btn" data-tab="tab-plots" onclick="App.switchTab('tab-plots')">
-        <div class="mob-icon-wrap"><i data-lucide="table-2"></i></div>
-        <span class="mob-label">Sổ thửa</span>
+      <!-- 5. Phân hệ (Mở Bottom Sheet) -->
+      <button type="button" id="btn-mobile-modules-menu" class="mob-nav-btn mob-menu-trigger" onclick="App.toggleMobileModulesMenu(event)" aria-expanded="false" aria-controls="mobile-modules-drawer">
+        <div class="mob-icon-wrap"><i data-lucide="layout-grid"></i><span class="mob-active-dot" aria-hidden="true"></span></div>
+        <span class="mob-label">Phân hệ</span>
       </button>
     </nav>
 
@@ -4198,24 +4225,24 @@
   <script src="https://cdn.jsdelivr.net/npm/@turf/turf@6/turf.min.js"></script>
 
   <!-- Embedded Data (Offline & file:// protocol support) -->
-  <script src="data/data_embedded.js?v=3.4.8"></script>
+  <script src="data/data_embedded.js?v=3.4.9"></script>
 
   <!-- Supabase JS SDK (v2) from CDN -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="js/supabase_config.js?v=3.4.8"></script>
+  <script src="js/supabase_config.js?v=3.4.9"></script>
 
   <!-- App JS Modules with Cache Buster -->
-  <script src="js/data.js?v=3.4.8"></script>
-  <script src="js/auth.js?v=3.4.8"></script>
-  <script src="js/sync.js?v=3.4.8"></script>
-  <script src="js/admin.js?v=3.4.8"></script>
-  <script src="js/map.js?v=3.4.8"></script>
-  <script src="js/records.js?v=3.4.8"></script>
-  <script src="js/farmers.js?v=3.4.8"></script>
-  <script src="js/analytics.js?v=3.4.8"></script>
-  <script src="js/services.js?v=3.4.8"></script>
-  <script src="js/supplies.js?v=3.4.8"></script>
-  <script src="js/purchasing.js?v=3.4.8"></script>
-  <script src="js/app.js?v=3.4.8"></script>
+  <script src="js/data.js?v=3.4.9"></script>
+  <script src="js/auth.js?v=3.4.9"></script>
+  <script src="js/sync.js?v=3.4.9"></script>
+  <script src="js/admin.js?v=3.4.9"></script>
+  <script src="js/map.js?v=3.4.9"></script>
+  <script src="js/records.js?v=3.4.9"></script>
+  <script src="js/farmers.js?v=3.4.9"></script>
+  <script src="js/analytics.js?v=3.4.9"></script>
+  <script src="js/services.js?v=3.4.9"></script>
+  <script src="js/supplies.js?v=3.4.9"></script>
+  <script src="js/purchasing.js?v=3.4.9"></script>
+  <script src="js/app.js?v=3.4.9"></script>
 </body>
 </html>

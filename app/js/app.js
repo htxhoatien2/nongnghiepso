@@ -5,6 +5,38 @@
 const App = {
   currentTab: 'tab-home',
 
+  MOBILE_TAB_TITLES: {
+    'tab-home': 'Trang Chủ',
+    'tab-map': 'Bản Đồ GIS',
+    'tab-plots': 'Sổ Bộ Thửa',
+    'tab-farmers': 'Hộ Nông Dân',
+    'tab-services': 'Phí & Dịch Vụ',
+    'tab-supplies': 'Cấp Phát Vật Tư',
+    'tab-purchasing': 'Thu Mua Lúa',
+    'tab-analytics': 'Báo Cáo Thống Kê',
+    'tab-admin': 'Quản Trị Hệ Thống'
+  },
+
+  MOBILE_SECONDARY_TABS: ['tab-farmers', 'tab-plots', 'tab-services', 'tab-analytics', 'tab-admin'],
+
+  updateMobileHeaderContext(tabId) {
+    const titleEl = document.getElementById('mobile-header-title');
+    if (titleEl) {
+      titleEl.textContent = this.MOBILE_TAB_TITLES[tabId] || 'AgriGIS Hòa Tiến';
+    }
+  },
+
+  updateFloatingWeighBubble(tabId) {
+    const weighBubble = document.getElementById('floating-weighing-bubble');
+    if (!weighBubble) return;
+    const auth = window.AgriAuth || (typeof AgriAuth !== 'undefined' ? AgriAuth : null);
+    const loggedIn = auth ? auth.isLoggedIn() : false;
+    const canWeigh = loggedIn && auth && auth.canEdit('purchasing');
+    const targetTab = tabId || this.currentTab;
+    const showHere = canWeigh && (targetTab === 'tab-map' || targetTab === 'tab-purchasing');
+    weighBubble.style.display = showHere ? 'flex' : 'none';
+  },
+
   async init() {
     console.log('Starting AgriGIS Application...');
 
@@ -113,17 +145,7 @@ const App = {
         }
       });
     });
-
-    // 2. Mobile Bottom Nav Buttons (Touch & Click Support)
-    document.querySelectorAll('.app-mobile-nav .mob-nav-btn').forEach(item => {
-      item.addEventListener('click', (e) => {
-        e.preventDefault();
-        const targetTab = item.dataset.tab;
-        if (targetTab) {
-          this.switchTab(targetTab);
-        }
-      });
-    });
+    // Mobile bottom nav buttons use explicit onclick handlers (prevents double switchTab calls)
   },
 
   switchTab(tabId) {
@@ -162,6 +184,7 @@ const App = {
 
     this.currentTab = tabId;
     this.closeMobileModulesMenu();
+    this.updateMobileHeaderContext(tabId);
 
     // Toggle Panes: Explicitly show target and hide others
     document.querySelectorAll('.tab-pane').forEach(p => {
@@ -184,10 +207,16 @@ const App = {
       }
     });
 
-    // Update Mobile Curved Bottom Nav Active State (both regular buttons and center button)
-    document.querySelectorAll('.app-mobile-nav .mob-nav-btn, .app-mobile-nav .mob-center-btn').forEach(btn => {
+    // Update Mobile Bottom Nav Active State (both regular buttons and center button)
+    document.querySelectorAll('.app-mobile-nav .mob-nav-btn[data-tab], .app-mobile-nav .mob-center-btn[data-tab]').forEach(btn => {
       btn.classList.toggle('active', btn.dataset.tab === tabId);
     });
+
+    // Highlight "Phân hệ" trigger when currently viewing any secondary module from the Bottom Sheet
+    const mobMenuTrigger = document.getElementById('btn-mobile-modules-menu');
+    if (mobMenuTrigger) {
+      mobMenuTrigger.classList.toggle('active', this.MOBILE_SECONDARY_TABS.includes(tabId));
+    }
 
     // Update Mobile All-Modules Drawer Active State
     document.querySelectorAll('#mobile-modules-drawer .mob-drawer-item').forEach(btn => {
@@ -240,11 +269,8 @@ const App = {
       }
     }
 
-    // Hide floating weighing bubble on tab-supplies so it never covers search/buttons on mobile
-    const weighBubble = document.getElementById('floating-weighing-bubble');
-    if (weighBubble && window.AgriAuth && window.AgriAuth.isLoggedIn()) {
-      weighBubble.style.display = (tabId === 'tab-supplies') ? 'none' : 'flex';
-    }
+    // Only show floating weighing bubble on Map / Purchasing for users with weighing permission
+    this.updateFloatingWeighBubble(tabId);
 
     // Render Admin subsystem if switching to admin
     if (tabId === 'tab-admin') {
@@ -343,7 +369,7 @@ const App = {
       // Close mobile modules drawer when clicking outside
       const mobDrawer = document.getElementById('mobile-modules-drawer');
       const mobMenuBtn = document.getElementById('btn-mobile-modules-menu');
-      if (mobDrawer && mobDrawer.style.display !== 'none') {
+      if (mobDrawer && mobDrawer.classList && mobDrawer.classList.contains('open')) {
         if (!mobDrawer.contains(e.target) && !(mobMenuBtn && mobMenuBtn.contains(e.target))) {
           App.closeMobileModulesMenu();
         }
@@ -354,15 +380,31 @@ const App = {
   toggleMobileModulesMenu(event) {
     if (event) event.stopPropagation();
     const drawer = document.getElementById('mobile-modules-drawer');
+    const backdrop = document.getElementById('mobile-drawer-backdrop');
+    const trigger = document.getElementById('btn-mobile-modules-menu');
     if (!drawer) return;
-    const isVisible = drawer.style.display === 'block';
-    drawer.style.display = isVisible ? 'none' : 'block';
-    if (!isVisible && window.lucide) lucide.createIcons();
+    const isOpen = drawer.classList.contains('open');
+    if (isOpen) {
+      this.closeMobileModulesMenu();
+    } else {
+      drawer.classList.add('open');
+      drawer.setAttribute('aria-hidden', 'false');
+      if (backdrop) backdrop.classList.add('open');
+      if (trigger) trigger.setAttribute('aria-expanded', 'true');
+      if (window.lucide) lucide.createIcons();
+    }
   },
 
   closeMobileModulesMenu() {
     const drawer = document.getElementById('mobile-modules-drawer');
-    if (drawer) drawer.style.display = 'none';
+    const backdrop = document.getElementById('mobile-drawer-backdrop');
+    const trigger = document.getElementById('btn-mobile-modules-menu');
+    if (drawer) {
+      drawer.classList.remove('open');
+      drawer.setAttribute('aria-hidden', 'true');
+    }
+    if (backdrop) backdrop.classList.remove('open');
+    if (trigger) trigger.setAttribute('aria-expanded', 'false');
   },
 
   // Floating Quick Menu / Speed-Dial Toggle

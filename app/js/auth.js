@@ -642,9 +642,17 @@ const AgriAuth = {
     document.querySelectorAll('.header-desktop-nav .d-nav-btn').forEach(btn => {
       btn.classList.toggle('active', btn.dataset.tab === 'tab-home');
     });
-    document.querySelectorAll('.app-mobile-nav .mob-nav-btn').forEach(btn => {
+    document.querySelectorAll('.app-mobile-nav .mob-nav-btn[data-tab], .app-mobile-nav .mob-center-btn[data-tab]').forEach(btn => {
       btn.classList.toggle('active', btn.dataset.tab === 'tab-home');
     });
+    const mobMenuTrigger = document.getElementById('btn-mobile-modules-menu');
+    if (mobMenuTrigger) mobMenuTrigger.classList.remove('active');
+    if (window.App && typeof window.App.closeMobileModulesMenu === 'function') {
+      window.App.closeMobileModulesMenu();
+    }
+    if (window.App && typeof window.App.updateMobileHeaderContext === 'function') {
+      window.App.updateMobileHeaderContext('tab-home');
+    }
 
     // 4. Update UI & Navbar permissions immediately
     this.updateUserUI();
@@ -714,7 +722,7 @@ const AgriAuth = {
       btn.style.display = 'flex';
     });
 
-    // Mobile All-Modules Drawer: mirror RBAC visibility of desktop nav
+    // Mobile All-Modules Drawer: mirror RBAC visibility of desktop nav and hide empty groups
     document.querySelectorAll('#mobile-modules-drawer .mob-drawer-item').forEach(btn => {
       const tab = btn.dataset.tab;
       if (tab === 'tab-home') {
@@ -727,11 +735,21 @@ const AgriAuth = {
         btn.style.display = canSee ? 'flex' : 'none';
       }
     });
+    document.querySelectorAll('#mobile-modules-drawer .mob-drawer-group').forEach(group => {
+      const items = group.querySelectorAll('.mob-drawer-item');
+      const hasVisible = Array.from(items).some(el => el.style.display !== 'none');
+      group.style.display = hasVisible ? 'block' : 'none';
+    });
 
     // 2. FIELD WEIGHING QUICK BUBBLE & PURCHASING CONTROLS
-    const bubble = document.getElementById('floating-weighing-bubble');
-    if (bubble) {
-      bubble.style.display = 'flex';
+    const curTab = window.App ? window.App.currentTab : 'tab-home';
+    if (window.App && typeof window.App.updateFloatingWeighBubble === 'function') {
+      window.App.updateFloatingWeighBubble(curTab);
+    } else {
+      const bubble = document.getElementById('floating-weighing-bubble');
+      if (bubble) {
+        bubble.style.display = (canWeigh && (curTab === 'tab-map' || curTab === 'tab-purchasing')) ? 'flex' : 'none';
+      }
     }
     const btnStartPurchasing = document.getElementById('btn-start-purchasing-session');
     if (btnStartPurchasing) {
