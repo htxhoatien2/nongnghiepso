@@ -151,56 +151,278 @@ const AgriData = {
   // =========================================================================
   // SUPPLY DISTRIBUTION CAMPAIGNS (PHÂN HỆ CẤP PHÁT VẬT TƯ NÔNG NGHIỆP)
   // =========================================================================
+  getExactBaoTieuRows() {
+    const raw = [
+      ['01', 'Võ Dự', 'Phạm Xong', 'Lô 1', 480],
+      ['02', 'Đặng Thị Bạn', 'Phạm Xong', 'Lô 1', 510],
+      ['03', 'Phạm Trung', 'Phạm Trung', 'Lô 1', 815],
+      ['04', 'Nguyễn Minh Tâm', 'Võ Thị Huệ', 'Lô 1', 900],
+      ['05', 'Võ Khải', 'Võ Đá', 'Lô 1', 585],
+      ['06', 'Võ Đá', 'Võ Đá', 'Lô 1', 465],
+      ['07', 'Võ Kỳ', 'Đinh Thị Thương', 'Lô 1', 230],
+      ['08', 'Nguyễn Thị Thu Thanh', 'Đinh Thị Thương', 'Lô 1', 680],
+      ['09', 'Nguyễn Cứ (Tổ 5)', 'Nguyễn Cứ (Tổ 5)', 'Lô 1', 950],
+      ['10', 'Đặng Thị Thi', 'Đặng Thị Thi', 'Lô 1', 960],
+      ['11', 'Phan Lan', 'Lê Thị Bông', 'Lô 1', 960],
+      ['12', 'Đặng Thử', 'Đặng Thử', 'Lô 1', 870],
+      ['13', 'Võ Tuấn Hải', 'Võ Tuấn Hải', 'Lô 1', 970],
+      ['14', 'Võ Tiến Dũng', 'Võ Hoàng Đại Việt', 'Lô 1', 920],
+      ['15', 'Nguyễn Nghĩa', 'Nguyễn Đức Thanh', 'Lô 2', 1000],
+      ['16', 'Nguyễn Hồng Sơn', 'Nguyễn Hồng Sơn', 'Lô 2', 320],
+      ['17', 'Nguyễn Hoàng Lâm', 'Nguyễn Hồng Sơn', 'Lô 2', 500],
+      ['18', 'Võ Long', 'Đặng Dốn', 'Lô 2', 950],
+      ['19', 'Đặng Chinh', 'Đặng Chinh', 'Lô 2', 1650],
+      ['20', 'Nguyễn Hồng', 'Nguyễn Hồng', 'Lô 2', 740],
+      ['21', 'Đặng Năng', 'Đặng Dốn', 'Lô 2', 700],
+      ['22', 'Đặng Văn Mười', 'Đặng Văn Mười', 'Lô 2', 1650],
+      ['23', 'Đặng Lâng', 'Nguyễn Xin', 'Lô 2', 1250],
+      ['24', 'Võ Tiến Dũng', 'Võ Tiến Dũng', 'Lô 2', 800],
+      ['25', 'Nguyễn Thị Y', 'Phạm Xong', 'Lô 2', 400],
+      ['26', 'Đặng Chiến', 'Đặng Chiến-B', 'Lô 2', 740],
+      ['27', 'Đặng Hiệp', 'Đặng Hiệp', 'Lô 2', 1000],
+      ['28', 'Phạm Ngữ', 'Phạm Xong', 'Lô 2', 790],
+      ['29', 'Đặng Văn Quang', 'Đặng Văn Quang', 'Lô 3', 2150],
+      ['30', 'Nguyễn Phận', 'Đặng Văn Quang', 'Lô 3', 500],
+      ['31', 'Đặng Chiến', 'Đặng Chiến-B', 'Lô 3', 500],
+      ['32', 'Đặng Dốn', 'Đặng Văn Quang', 'Lô 3', 1000],
+      ['33', 'Đặng Quang Viên', 'Đặng Quang Viên', 'Lô 3', 600],
+      ['34', 'Võ Thị Phước', 'Võ Đình Nguyên', 'Lô 3', 500],
+      ['35', 'Nguyễn Nho', 'Nguyễn Nho', 'Lô 3', 500],
+      ['36', 'Nguyễn Hồng', 'Nguyễn Hồng', 'Lô 3', 500],
+      ['37', 'Đặng Hiệp', 'Trần Mai Trường', 'Lô 3', 500],
+      ['38', 'Nguyễn Thị Thanh Vĩ', 'Trần Mai Trường', 'Lô 3', 500],
+      ['39', 'Đinh Thị Thương', 'Đinh Thị Thương', 'Lô 3', 500],
+      ['40', 'Nguyễn Lâm', 'Nguyễn Lâm', 'Lô 3', 500],
+      ['41', 'Đặng Hồng - Học', 'Đặng Học', 'Lô 3', 500],
+      ['42', 'Phạm Rô', 'Phạm Rô', 'Lô 3', 1000],
+      ['43', 'Nguyễn Nhơn', 'Nguyễn Nhơn', 'Lô 3', 500],
+      ['44', 'Đặng Văn Mười', 'Đinh Lệ', 'Lô 3', 500],
+      ['45', 'Nguyễn Đính', 'Đặng Lào', 'Lô 3', 750],
+      ['46', 'Lâm Tùng Nghĩa', 'Hồ Thị Vân', 'Lô 3', 750],
+      ['47', 'Nguyễn Đính', 'Nguyễn Đính', 'Lô 5', 815],
+      ['48', 'Lê Văn Hồng', 'Đặng Dốn', 'Lô 5', 1208],
+      ['49', 'Đặng Toàn', 'Đặng Toàn', 'Lô 5', 476],
+      ['50', 'Đặng Quang Viên', 'Đặng Quang Viên', 'Lô 5', 800],
+      ['51', 'Đặng Thị Tâm', 'Đặng Quang - Hoài', 'Lô 5', 478],
+      ['52', 'Đặng Quang - Hoài', 'Đặng Quang - Hoài', 'Lô 5', 480],
+      ['53', 'Đặng Phước', 'Lê Thị Tằm', 'Lô 5', 384],
+      ['54', 'Đặng Sơn', 'Trần Thị Toàn', 'Lô 5', 1150],
+      ['55', 'Nguyễn Văn Lợi', 'Nguyễn Văn Lợi', 'Lô 5', 485],
+      ['56', 'Trương Thị Tàu', 'Trương Thị Tàu', 'Lô 5', 485],
+      ['57', 'Trần Thị Nga', 'Nguyễn Thị Được', 'Lô 5', 964],
+      ['58', 'Đinh Ngọc Em', 'Đinh Thị Thương', 'Lô 5', 1156],
+      ['59', 'Đặng Thị Nhỏ', 'Đặng Dốn', 'Lô 5', 1268],
+      ['60', 'Bùi Thị Gái', 'Đặng Thử', 'Lô 5', 980],
+      ['61', 'Võ Trung Thành', 'Võ Trung Thành', 'Lô 5', 728],
+      ['62', 'Đặng Chiến', 'Đặng Chiến-B', 'Lô 6', 570],
+      ['63', 'Phạm Mười', 'Phạm Thị Chín', 'Lô 6', 500],
+      ['64', 'Đặng Văn Hùng - Oai', 'Đặng Văn Hùng - Oai', 'Lô 6', 500],
+      ['65', 'Phạm Thị Hiệp', 'Nguyễn Côi', 'Lô 6', 700],
+      ['66', 'Nguyễn Thị Năm', 'Võ Đình Nguyên', 'Lô 6', 500],
+      ['67', 'Võ Diên', 'Võ Văn Vũ', 'Lô 6', 500],
+      ['68', 'Nguyễn Cứ (Tổ 5)', 'Nguyễn Cứ (Tổ 5)', 'Lô 6', 370],
+      ['69', 'Võ Lai', 'Võ Lai', 'Lô 6', 500],
+      ['70', 'Đặng Văn Đối', 'Hồ Thị Vân', 'Lô 6', 500],
+      ['71', 'Võ Sang', 'Võ Đình Nguyên', 'Lô 6', 500],
+      ['72', 'Nguyễn Khanh', 'Nguyễn Tám', 'Lô 6', 500],
+      ['73', 'Nguyễn Thị Sở', 'Nguyễn Côi', 'Lô 6', 500],
+      ['74', 'Nguyễn Thị Phúc', 'Nguyễn Thị Phúc', 'Lô 6', 740],
+      ['75', 'Nguyễn Hồng', 'Nguyễn Hồng', 'Lô 6', 487],
+      ['76', 'Trần Đình Tân', 'Võ Thị Thu', 'Lô 6', 750],
+      ['77', 'Nguyễn Xin', 'Nguyễn Xuân', 'Lô 6', 590],
+      ['78', 'Đặng Thử', 'Đặng Thử', 'Lô 6', 790],
+      ['79', 'Đặng Xuân Nhân', 'Đặng Thị Xuân', 'Lô 6', 1000],
+      ['80', 'Đặng Chinh', 'Đặng Chinh', 'Lô 6', 590],
+      ['81', 'Phạm Thị Tứ', 'Đặng Hoàng Bình', 'Lô 6', 440],
+      ['82', 'Võ Thị Chi', 'Võ Thị Chi', 'Lô 6', 790],
+      ['83', 'Nguyễn Thị Chuốt', 'Đặng Học', 'Lô 7', 500],
+      ['84', 'Nguyễn Nhơn', 'Nguyễn Nhơn', 'Lô 7', 500],
+      ['85', 'Nguyễn Nho', 'Nguyễn Nho', 'Lô 7', 500],
+      ['86', 'Lâm Tùng Nghĩa', 'Hồ Thị Vân', 'Lô 7', 500],
+      ['87', 'Võ Sáu', 'Võ Sáu', 'Lô 7', 500],
+      ['88', 'Bùi Hiếu Mạnh', 'Bùi Hiếu Mạnh', 'Lô 7', 500],
+      ['89', 'Nguyễn Đính', 'Đặng Dốn', 'Lô 7', 1500],
+      ['90', 'Phan Lan', 'Lê Thị Bông', 'Lô 7', 1830],
+      ['91', 'Đặng Văn Quang', 'Đặng Dốn', 'Lô 7', 1500],
+      ['92', 'Võ Thị Thủy', 'Võ Thị Thủy', 'Lô 7', 500],
+      ['93', 'Đặng Chinh', 'Đặng Chinh', 'Lô 7', 1000],
+      ['94', 'Lâm Tùng Nghĩa', 'Đặng Lào', 'Lô 7', 500],
+      ['95', 'Phạm Xong', 'Đặng Lào', 'Lô 7', 500],
+      ['96', 'Đặng Văn Mười', 'Đặng Lào', 'Lô 7', 500],
+      ['97', 'Nguyễn Thị Thanh Vĩ', 'Bùi Hiếu Mạnh', 'Lô 7', 500],
+      ['98', 'Đinh Thị Thương', 'Đinh Thị Thương', 'Lô 7', 700],
+      ['99', 'Lê Thị Tơ', 'Lê Thị Tơ', 'Lô 10', 1062],
+      ['100', 'Đinh Lệ', 'Đinh Lệ', 'Lô 10', 483],
+      ['101', 'Nguyễn Đính', 'Nguyễn Nho', 'Lô 10', 480],
+      ['102', 'Nguyễn Nho', 'Nguyễn Nho', 'Lô 10', 477],
+      ['103', 'Nguyễn Nhơn', 'Nguyễn Nhơn', 'Lô 10', 477],
+      ['104', 'Đặng Xuân Nhân', 'Đặng Xuân Lư', 'Lô 10', 960],
+      ['105', 'Đặng Năng', 'Đặng Mau', 'Lô 10', 974],
+      ['106', 'Nguyễn Quang Thơ', 'Nguyễn Quang Thơ', 'Lô 10', 1665],
+      ['107', 'Phạm Công Anh', 'Phạm Công Anh', 'Lô 10', 960],
+      ['108', 'Nguyễn Thị Chiến', 'Đặng Thị Bảy', 'Lô 10', 945],
+      ['109', 'Nguyễn Thị Xuân Hương', 'Bùi Hiếu Tàu', 'Lô 10', 970],
+      ['110', 'Bùi Đức', 'Bùi Hiếu Tàu', 'Lô 10', 480],
+      ['111', 'Nguyễn Hồng Sơn', 'Đặng Mau', 'Lô 10', 480],
+      ['112', 'Võ Thị Phước', 'Võ Thị Phước', 'Lô 10', 482],
+      ['113', 'Đặng Thị Bé', 'Đặng Thị Bé', 'Lô 10', 964],
+      ['114', 'Nguyễn Ngọc Ngân', 'Nguyễn Côi', 'Lô 10', 355],
+      ['115', 'Đinh Tuân', 'Đinh Tuân', 'Lô 11', 1100],
+      ['116', 'Võ Lai', 'Võ Lai', 'Lô 11', 1000],
+      ['117', 'Nguyễn Ngọc Ngân', 'Đặng Thị Tương', 'Lô 11', 1150],
+      ['118', 'Đặng Bồi', 'Đặng Bồi', 'Lô 11', 1000],
+      ['119', 'Nguyễn Thị Xuân Hương', 'Bùi Hiếu Mạnh', 'Lô 11', 950],
+      ['120', 'Võ Sáu', 'Võ Sáu', 'Lô 11', 1000],
+      ['121', 'Nguyễn Thị Bình', 'Nguyễn Thị Bình', 'Lô 11', 1000],
+      ['122', 'Lê Văn Hồng', 'Đặng Dốn', 'Lô 11', 1445],
+      ['123', 'Nguyễn Sự', 'Nguyễn Sự', 'Lô 11', 800],
+      ['124', 'Võ Đá', 'Võ Đá', 'Lô 11', 500],
+      ['125', 'Trương Thị Thu Trang', 'Võ Tiến Dũng', 'Lô 11', 750],
+      ['126', 'Đặng Lộc', 'Đặng Lộc', 'Lô 11', 1000],
+      ['127', 'Đặng Thị Đoan', 'Võ Thị Phước', 'Lô 11', 1035],
+      ['128', 'Nguyễn Kiện', 'Đặng Thị Ngọc Bích', 'Lô 12', 960],
+      ['129', 'Võ Thiệu', 'Võ Hoàng', 'Lô 12', 990],
+      ['130', 'Đặng Đa', 'Đặng Lạc', 'Lô 12', 990],
+      ['131', 'Trần Đình Tân', 'Võ Thị Phước', 'Lô 12', 1000],
+      ['132', 'Phạm Thước', 'Phạm Văn Tiến', 'Lô 12', 1640],
+      ['133', 'Hồ Liền', 'Hồ Thị Vân', 'Lô 12', 490],
+      ['134', 'Phạm Kim Sơn', 'Hồ Thị Vân', 'Lô 12', 1000],
+      ['135', 'Đinh Thị Thương', 'Đinh Thị Thương', 'Lô 12', 1140],
+      ['136', 'Lê Thị Mẹo', 'Nguyễn Tàu', 'Lô 12', 820],
+      ['137', 'Phạm Ngữ', 'Phạm Mười', 'Lô 12', 890],
+      ['138', 'Trần Thị Ân', 'Nguyễn Văn Lợi', 'Lô 12', 1100],
+      ['139', 'Võ Nha', 'Phạm Xong', 'Lô 12', 1580],
+      ['140', 'Nguyễn Thị Xí', 'Phạm Xong', 'Lô 15', 705],
+      ['141', 'Phạm Xong', 'Phạm Xong', 'Lô 15', 475],
+      ['142', 'Võ Thanh Long', 'Võ Thanh Long', 'Lô 15', 860],
+      ['143', 'Nguyễn Cứ (Tổ 5)', 'Nguyễn Cứ (Tổ 5)', 'Lô 15', 960],
+      ['144', 'Phạm Trung', 'Phạm Trung', 'Lô 15', 715],
+      ['145', 'Nguyễn Văn Lợi', 'Nguyễn Văn Lợi', 'Lô 15', 480],
+      ['146', 'Nguyễn Văn Ích', 'Nguyễn Văn Ích', 'Lô 15', 490],
+      ['147', 'Đặng Thị Quí', 'Đặng Hiệp', 'Lô 15', 473],
+      ['148', 'Đặng Toản', 'Đặng Toản', 'Lô 15', 852],
+      ['149', 'Nguyễn Nghĩa', 'Nguyễn Thị Bốn', 'Lô 16', 1067],
+      ['150', 'Võ Long', 'Nguyễn Xin', 'Lô 16', 600],
+      ['151', 'Nguyễn Sự', 'Nguyễn Sự', 'Lô 16', 1000],
+      ['152', 'Phan Lan', 'Lê Thị Bông', 'Lô 16', 750],
+      ['153', 'Lê Thị Mẹo', 'Nguyễn Tàu', 'Lô 16', 700],
+      ['154', 'Đinh Tuân', 'Đinh Tuân', 'Lô 16', 700],
+      ['155', 'Nguyễn Quang Thơ', 'Đinh Tuân', 'Lô 16', 600],
+      ['156', 'Đặng Hiền', 'Đặng Văn Quân', 'Lô 16', 700],
+      ['157', 'Võ Nhân', 'Đặng Hiệp', 'Lô 16', 500],
+      ['158', 'Võ Văn Vũ', 'Võ Văn Vũ', 'Lô 16', 660],
+      ['159', 'Võ Diên', 'Võ Văn Vũ', 'Lô 16', 600],
+      ['160', 'Nguyễn Cứ (Tổ 5)', 'Nguyễn Cứ (Tổ 5)', 'Lô 16', 360],
+      ['161', 'Đặng Thị Khoái', 'Phạm Phú Quốc', 'Lô 16', 550],
+      ['162', 'Lâm Tùng Nghĩa', 'Hồ Thị Vân', 'Lô 16', 372],
+      ['163', 'Đặng Thị Bình', 'Đặng Thị Bình', 'Lô 16', 500],
+      ['164', 'Võ Thị Mẫn', 'Đặng Thị Tương', 'Lô 16', 500],
+      ['165', 'Đặng Văn Đối', 'Phạm Trung', 'Lô 16', 583],
+      ['166', 'Nguyễn Thị Năm', 'Nguyễn Thị Năm', 'Lô 16', 500],
+      ['167', 'Phạm Thị Chín', 'Phạm Thị Chín', 'Lô 16', 660],
+      ['168', 'Đặng Thị Bé', 'Đặng Thị Bé', 'Lô 17', 500],
+      ['169', 'Đặng Thị Hồng', 'Đặng Thị Thi', 'Lô 17', 800],
+      ['170', 'Nguyễn Thị Tùng', 'Đặng Thống', 'Lô 17', 934],
+      ['171', 'Nguyễn Thị Y', 'Nguyễn Thị Y', 'Lô 17', 500],
+      ['172', 'Đặng Tàu', 'Đặng Tàu', 'Lô 17', 815],
+      ['173', 'Nguyễn Thị Chiến', 'Nguyễn Thị Chiến', 'Lô 17', 750],
+      ['174', 'Vũ Thị Dung', 'Trần Mai Trường', 'Lô 17', 1000],
+      ['175', 'Nguyễn Phận', 'Nguyễn Phận', 'Lô 17', 900],
+      ['176', 'Phạm Lưỡng', 'Phạm Thị Pha', 'Lô 17', 800],
+      ['177', 'Võ Thiệu', 'Võ Hoàng', 'Lô 17', 500],
+      ['178', 'Võ Thị Phước', 'Võ Thị Phước', 'Lô 17', 500],
+      ['179', 'Võ Hiệu', 'Võ Hiệu', 'Lô 17', 800],
+      ['180', 'Phạm Văn Quang', 'Phạm Văn Quang', 'Lô 17', 800],
+      ['181', 'Võ Hoàng', 'Võ Hoàng', 'Lô 17', 500],
+      ['182', 'Đặng Bồi', 'Đặng Thị Tạo', 'Lô 17', 510],
+      ['183', 'Đặng Quang Viên', 'Đặng Thị Tạo', 'Lô 17', 510],
+      ['184', 'Lê Thị Mẹo', 'Nguyễn Tàu', 'Lô 17', 1100],
+      ['185', 'Võ Thị Thu Vân', 'Trương Thị Tàu', 'Lô 17', 750],
+      ['186', 'Thái Thị Tuyết', 'Thái Thị Tuyết', 'Lô 17', 746]
+    ];
+    return raw.map(([stt, chu_ruong, ho_sx, xu_dong, tong_dt]) => ({
+      id: 'bt_' + stt,
+      stt: stt,
+      chu_ruong: chu_ruong,
+      ho_sx: ho_sx,
+      xu_dong: xu_dong,
+      tong_dt: tong_dt
+    }));
+  },
+
   ensureSupplyData() {
     if (!this.data) this.data = {};
+    const defaultBaoTieu = {
+      id: 'camp_baotieu_antrach',
+      name: 'Mô hình liên kết sản xuất bao tiêu sản phẩm',
+      season: 'Đông Xuân 2026-2027',
+      location: 'An Trạch',
+      zones: [
+        'Lô 1', 'Lô 2', 'Lô 3', 'Lô 5', 'Lô 6', 'Lô 7',
+        'Lô 10', 'Lô 11', 'Lô 12', 'Lô 15', 'Lô 16', 'Lô 17'
+      ],
+      rows: this.getExactBaoTieuRows(),
+      signer_left: 'ĐẠI DIỆN BND THÔN AN TRẠCH',
+      signer_right: 'ĐẠI DIỆN HTX HÒA TIẾN 2',
+      items: [
+        { id: 'sup_bt_seed', name: 'Giống cấp', rate_per_sao: 3, unit: 'kg', unit_price: 28000, decimals: 1, actual_issued: 860, is_active: true },
+        { id: 'sup_bt_visinh', name: 'Phân Vi sinh', rate_per_sao: 70, unit: 'kg', unit_price: 4000, decimals: 0, actual_issued: 21454, is_active: true },
+        { id: 'sup_bt_dam', name: 'Đạm', rate_per_sao: 3, unit: 'kg', unit_price: 19000, decimals: 1, actual_issued: 966, is_active: true },
+        { id: 'sup_bt_lan', name: 'Lân', rate_per_sao: 2.5, unit: 'kg', unit_price: 11000, decimals: 1, actual_issued: 750, is_active: true },
+        { id: 'sup_bt_kali', name: 'Kali', rate_per_sao: 2.5, unit: 'kg', unit_price: 18000, decimals: 1, actual_issued: 750, is_active: true }
+      ],
+      distributions: {},
+      created_at: new Date().toISOString()
+    };
+
+    const defaultHG383 = {
+      id: 'camp_hg383_dx2627',
+      name: 'Mô hình khảo nghiệm giống HG383',
+      season: 'Đông Xuân 2026-2027',
+      location: 'An Trạch',
+      zones: [
+        'Lô 11 Thổ', 'Lô 12 Thổ', 'Lô 14 Thổ', 'Lô 15 Thổ',
+        'Lô 16 Thổ', 'Lô 17 Thổ', 'Lô 18 Thổ', 'Lô 19 Thổ',
+        'Lô 20 Thổ', 'Lô 21 Thổ', 'Lô 22 Thổ', 'Lô 23 Thổ',
+        'Lô 9-Lúa', 'La Châu'
+      ],
+      signer_left: 'ĐẠI DIỆN BND THÔN AN TRẠCH',
+      signer_right: 'ĐẠI DIỆN HTX HÒA TIẾN 2',
+      items: [
+        { id: 'sup_hg383_seed', name: 'Giống HG383', rate_per_sao: 6, unit: 'kg', unit_price: 28000, decimals: 0, actual_issued: null, is_active: true },
+        { id: 'sup_hg383_hc15_1', name: 'HC15 (Đợt 1)', rate_per_sao: 50, unit: 'kg', unit_price: 4000, decimals: 0, actual_issued: null, is_active: true },
+        { id: 'sup_hg383_hc15_2', name: 'HC15 (Đợt 2)', rate_per_sao: 20, unit: 'kg', unit_price: 4000, decimals: 0, actual_issued: null, is_active: true },
+        { id: 'sup_hg383_ure', name: 'URE', rate_per_sao: 0, unit: 'kg', unit_price: 19000, decimals: 0, actual_issued: null, is_active: false },
+        { id: 'sup_hg383_lan', name: 'Lân', rate_per_sao: 0, unit: 'kg', unit_price: 11000, decimals: 0, actual_issued: null, is_active: false },
+        { id: 'sup_hg383_kali', name: 'Kali', rate_per_sao: 0, unit: 'kg', unit_price: 18000, decimals: 0, actual_issued: null, is_active: false }
+      ],
+      distributions: {},
+      created_at: new Date().toISOString()
+    };
+
     if (!this.data.supply_campaigns || !Array.isArray(this.data.supply_campaigns) || this.data.supply_campaigns.length === 0) {
-      this.data.supply_campaigns = [
-        {
-          id: 'camp_hg383_dx2627',
-          name: 'Mô hình khảo nghiệm giống HG383',
-          season: 'Đông Xuân 2026-2027',
-          location: 'An Trạch',
-          zones: [
-            'Lô 11 Thổ', 'Lô 12 Thổ', 'Lô 14 Thổ', 'Lô 15 Thổ',
-            'Lô 16 Thổ', 'Lô 17 Thổ', 'Lô 18 Thổ', 'Lô 19 Thổ',
-            'Lô 20 Thổ', 'Lô 21 Thổ', 'Lô 22 Thổ', 'Lô 23 Thổ',
-            'Lô 9-Lúa', 'La Châu'
-          ],
-          signer_left: 'ĐẠI DIỆN BND THÔN AN TRẠCH',
-          signer_right: 'ĐẠI DIỆN HTX HÒA TIẾN 2',
-          items: [
-            { id: 'sup_hg383_seed', name: 'Giống HG383', rate_per_sao: 6, unit: 'kg', unit_price: 28000, decimals: 0, actual_issued: null, is_active: true },
-            { id: 'sup_hg383_hc15_1', name: 'HC15 (Đợt 1)', rate_per_sao: 50, unit: 'kg', unit_price: 4000, decimals: 0, actual_issued: null, is_active: true },
-            { id: 'sup_hg383_hc15_2', name: 'HC15 (Đợt 2)', rate_per_sao: 20, unit: 'kg', unit_price: 4000, decimals: 0, actual_issued: null, is_active: true },
-            { id: 'sup_hg383_ure', name: 'URE', rate_per_sao: 0, unit: 'kg', unit_price: 19000, decimals: 0, actual_issued: null, is_active: false },
-            { id: 'sup_hg383_lan', name: 'Lân', rate_per_sao: 0, unit: 'kg', unit_price: 11000, decimals: 0, actual_issued: null, is_active: false },
-            { id: 'sup_hg383_kali', name: 'Kali', rate_per_sao: 0, unit: 'kg', unit_price: 18000, decimals: 0, actual_issued: null, is_active: false }
-          ],
-          distributions: {},
-          created_at: new Date().toISOString()
-        },
-        {
-          id: 'camp_baotieu_antrach',
-          name: 'Mô hình liên kết sản xuất bao tiêu sản phẩm',
-          season: 'Đông Xuân 2026-2027',
-          location: 'An Trạch',
-          zones: [
-            'Lô 1', 'Lô 2', 'Lô 3', 'Lô 5', 'Lô 6', 'Lô 7',
-            'Lô 10', 'Lô 11', 'Lô 12', 'Lô 15', 'Lô 16', 'Lô 17'
-          ],
-          signer_left: 'ĐẠI DIỆN BND THÔN AN TRẠCH',
-          signer_right: 'ĐẠI DIỆN HTX HÒA TIẾN 2',
-          items: [
-            { id: 'sup_bt_seed', name: 'Giống cấp', rate_per_sao: 3, unit: 'kg', unit_price: 28000, decimals: 1, actual_issued: 860, is_active: true },
-            { id: 'sup_bt_visinh', name: 'Phân Vi sinh', rate_per_sao: 70, unit: 'kg', unit_price: 4000, decimals: 0, actual_issued: 21454, is_active: true },
-            { id: 'sup_bt_dam', name: 'Đạm', rate_per_sao: 3, unit: 'kg', unit_price: 19000, decimals: 1, actual_issued: 966, is_active: true },
-            { id: 'sup_bt_lan', name: 'Lân', rate_per_sao: 2.5, unit: 'kg', unit_price: 11000, decimals: 1, actual_issued: 750, is_active: true },
-            { id: 'sup_bt_kali', name: 'Kali', rate_per_sao: 2.5, unit: 'kg', unit_price: 18000, decimals: 1, actual_issued: 750, is_active: true }
-          ],
-          distributions: {},
-          created_at: new Date().toISOString()
-        }
-      ];
+      this.data.supply_campaigns = [defaultBaoTieu, defaultHG383];
+      this.data.supply_data_version = 2;
+      return;
+    }
+
+    // Automatic upgrade to exact 186-row ThucPhat dataset while keeping user campaigns & distributions
+    if ((this.data.supply_data_version || 0) < 2) {
+      const btIdx = this.data.supply_campaigns.findIndex(c => c.id === 'camp_baotieu_antrach');
+      if (btIdx >= 0) {
+        const existing = this.data.supply_campaigns[btIdx];
+        const upgraded = {
+          ...defaultBaoTieu,
+          distributions: existing.distributions || {},
+          created_at: existing.created_at || defaultBaoTieu.created_at
+        };
+        this.data.supply_campaigns.splice(btIdx, 1);
+        this.data.supply_campaigns.unshift(upgraded);
+      } else {
+        this.data.supply_campaigns.unshift(defaultBaoTieu);
+      }
+      this.data.supply_data_version = 2;
+      this.saveCustomRawData();
     }
   },
 

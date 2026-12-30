@@ -49,7 +49,7 @@
     if ('caches' in window) {
       caches.keys().then(function(names) {
         for (var name of names) {
-          if (name !== 'agrigis-pwa-v3.4.1') {
+          if (name !== 'agrigis-pwa-v3.4.2') {
             caches.delete(name);
           }
         }
@@ -58,7 +58,7 @@
   </script>
 
   <!-- Custom CSS with Cache Buster -->
-  <link rel="stylesheet" href="css/style.css?v=3.4.1">
+  <link rel="stylesheet" href="css/style.css?v=3.4.2">
 </head>
 <body class="light-mode">
   <div id="app" class="app-container">
@@ -1321,15 +1321,43 @@
               </div>
             </div>
 
-            <!-- Supply Items & Rates Grid -->
+            <!-- CORE WORKFLOW: FARMER LOOKUP & DISTRIBUTION PANEL -->
+            <div id="supply-farmer-lookup-section" class="supply-farmer-lookup-card">
+              <div class="supply-lookup-header">
+                <div>
+                  <h3 style="font-size:1rem; font-weight:800; margin:0; display:flex; align-items:center; gap:6px; color:var(--text-main);">
+                    <i data-lucide="user-search" class="text-primary"></i> Tra Cứu & Cấp Phát Theo Hộ Sản Xuất
+                  </h3>
+                  <span style="font-size:0.78rem; color:var(--text-muted);">Chọn tên hộ sản xuất để xem ngay các lô, diện tích và từng loại giống / phân bón được nhận</span>
+                </div>
+              </div>
+              <div class="supply-lookup-controls">
+                <div class="search-input-wrap" style="flex:1; min-width:200px;">
+                  <i data-lucide="search"></i>
+                  <input type="text" id="supply-farmer-quick-input" placeholder="Gõ nhanh tên hộ (VD: Phạm Xong, Đặng Dốn...)" oninput="AgriSupplies.onFarmerQuickSearch(this.value)">
+                </div>
+                <select id="supply-farmer-select" class="form-input supply-farmer-select" onchange="AgriSupplies.selectFarmer(this.value)">
+                  <option value="">-- Chọn tên hộ sản xuất --</option>
+                </select>
+              </div>
+              <div id="supply-farmer-quick-chips" class="supply-quick-chips"></div>
+              <div id="supply-farmer-detail-card" class="supply-farmer-detail-card"></div>
+            </div>
+
+            <!-- Supply Items & Rates Grid (Collapsible) -->
             <div class="service-config-card" style="background: var(--bg-app); border: 1px solid var(--border-color); border-radius: var(--radius-lg); padding: 14px; margin-top: 12px;">
-              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; flex-wrap:wrap; gap:8px;">
+              <div style="display:flex; justify-content:space-between; align-items:center; cursor:pointer; gap:8px;" onclick="AgriSupplies.toggleConfigSection()">
                 <h3 class="config-title" style="font-size:0.95rem; font-weight:800; display:flex; align-items:center; gap:6px; margin:0;">
                   <i data-lucide="package" class="text-primary"></i> Danh Mục Vật Tư & Định Mức / Sào (500 m²)
                 </h3>
-                <span style="font-size:0.78rem; color:var(--text-muted);">Công thức: SL = (Định mức / 500) × Diện tích (m²)</span>
+                <button type="button" class="btn btn-outline btn-sm" style="padding:3px 8px;">
+                  <i data-lucide="chevron-up" id="supply-items-chevron" style="width:14px;height:14px;"></i>
+                </button>
               </div>
-              <div id="supply-items-grid" class="service-items-grid"></div>
+              <div id="supply-items-body" style="margin-top:10px;">
+                <div style="font-size:0.78rem; color:var(--text-muted); margin-bottom:8px;">Công thức: SL = (Định mức / 500) × Diện tích (m²)</div>
+                <div id="supply-items-grid" class="service-items-grid"></div>
+              </div>
             </div>
 
             <!-- Warehouse Reconciliation Table (Collapsible) -->
@@ -1368,8 +1396,8 @@
             <!-- View Mode Switcher & Filter Grid -->
             <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-top:12px;">
               <div class="view-mode-switcher" style="padding-bottom:0; margin:0; border:none;">
-                <button type="button" class="view-switch-btn active" id="btn-supply-view-plots" onclick="AgriSupplies.switchViewMode('plots')">📋 Theo từng thửa</button>
-                <button type="button" class="view-switch-btn" id="btn-supply-view-farmers" onclick="AgriSupplies.switchViewMode('farmers')">👥 Gộp theo hộ sản xuất</button>
+                <button type="button" class="view-switch-btn active" id="btn-supply-view-farmers" onclick="AgriSupplies.switchViewMode('farmers')">👥 Gộp theo hộ sản xuất</button>
+                <button type="button" class="view-switch-btn" id="btn-supply-view-plots" onclick="AgriSupplies.switchViewMode('plots')">📋 Theo từng lô</button>
               </div>
               <button type="button" class="btn btn-sm btn-emerald" id="btn-mark-all-received" onclick="AgriSupplies.markAllFilteredReceived()">
                 <i data-lucide="check-check"></i> Đánh dấu đã nhận tất cả (trong lọc)
@@ -4168,24 +4196,24 @@
   <script src="https://cdn.jsdelivr.net/npm/@turf/turf@6/turf.min.js"></script>
 
   <!-- Embedded Data (Offline & file:// protocol support) -->
-  <script src="data/data_embedded.js?v=3.4.1"></script>
+  <script src="data/data_embedded.js?v=3.4.2"></script>
 
   <!-- Supabase JS SDK (v2) from CDN -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="js/supabase_config.js?v=3.4.1"></script>
+  <script src="js/supabase_config.js?v=3.4.2"></script>
 
   <!-- App JS Modules with Cache Buster -->
-  <script src="js/data.js?v=3.4.1"></script>
-  <script src="js/auth.js?v=3.4.1"></script>
-  <script src="js/sync.js?v=3.4.1"></script>
-  <script src="js/admin.js?v=3.4.1"></script>
-  <script src="js/map.js?v=3.4.1"></script>
-  <script src="js/records.js?v=3.4.1"></script>
-  <script src="js/farmers.js?v=3.4.1"></script>
-  <script src="js/analytics.js?v=3.4.1"></script>
-  <script src="js/services.js?v=3.4.1"></script>
-  <script src="js/supplies.js?v=3.4.1"></script>
-  <script src="js/purchasing.js?v=3.4.1"></script>
-  <script src="js/app.js?v=3.4.1"></script>
+  <script src="js/data.js?v=3.4.2"></script>
+  <script src="js/auth.js?v=3.4.2"></script>
+  <script src="js/sync.js?v=3.4.2"></script>
+  <script src="js/admin.js?v=3.4.2"></script>
+  <script src="js/map.js?v=3.4.2"></script>
+  <script src="js/records.js?v=3.4.2"></script>
+  <script src="js/farmers.js?v=3.4.2"></script>
+  <script src="js/analytics.js?v=3.4.2"></script>
+  <script src="js/services.js?v=3.4.2"></script>
+  <script src="js/supplies.js?v=3.4.2"></script>
+  <script src="js/purchasing.js?v=3.4.2"></script>
+  <script src="js/app.js?v=3.4.2"></script>
 </body>
 </html>

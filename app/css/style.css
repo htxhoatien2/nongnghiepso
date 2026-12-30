@@ -2831,6 +2831,210 @@ body.dark-mode .mob-drawer-item.active {
   }
 }
 
+/* Supply Farmer Lookup & Distribution Card */
+.supply-farmer-lookup-card {
+  margin-top: 12px;
+  background: var(--bg-surface);
+  border: 2px solid var(--primary);
+  border-radius: var(--radius-lg);
+  padding: 14px;
+  box-shadow: 0 4px 16px rgba(5, 150, 105, 0.1);
+}
+
+.supply-lookup-header {
+  margin-bottom: 10px;
+}
+
+.supply-lookup-controls {
+  display: grid;
+  grid-template-columns: 1fr 1.2fr;
+  gap: 10px;
+  align-items: center;
+}
+
+.supply-farmer-select {
+  width: 100%;
+  font-weight: 700;
+  min-height: 42px;
+}
+
+.supply-quick-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.supply-quick-chip {
+  padding: 6px 11px;
+  border-radius: 999px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-app);
+  color: var(--text-main);
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.supply-quick-chip small {
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.supply-quick-chip.done {
+  border-color: #86efac;
+  background: #f0fdf4;
+  color: #15803d;
+}
+
+.supply-quick-chip.active {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: #ffffff;
+}
+
+.supply-quick-chip.active small {
+  color: rgba(255, 255, 255, 0.85);
+}
+
+.supply-farmer-detail-card {
+  margin-top: 12px;
+}
+
+.supply-empty-lookup {
+  text-align: center;
+  padding: 18px 12px;
+  border: 1px dashed var(--border-color);
+  border-radius: var(--radius-md);
+  background: var(--bg-app);
+}
+
+.supply-detail-inner {
+  background: var(--bg-app);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  padding: 14px;
+}
+
+.supply-detail-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding-bottom: 10px;
+  border-bottom: 1px dashed var(--border-color);
+}
+
+.supply-detail-name {
+  font-size: 1.25rem;
+  font-weight: 900;
+  margin: 0;
+  color: var(--text-main);
+}
+
+.supply-detail-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+  font-size: 0.84rem;
+  color: var(--text-muted);
+}
+
+.supply-detail-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.supply-qty-section-title {
+  margin-top: 10px;
+  margin-bottom: 6px;
+  font-size: 0.8rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  letter-spacing: 0.02em;
+}
+
+.supply-qty-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(125px, 1fr));
+  gap: 8px;
+}
+
+.supply-qty-tile {
+  background: var(--bg-surface);
+  border: 1.5px solid var(--border-color);
+  border-radius: 10px;
+  padding: 10px 12px;
+  text-align: center;
+}
+
+.supply-qty-name {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+
+.supply-qty-val {
+  font-size: 1.35rem;
+  font-weight: 900;
+  color: var(--primary);
+  margin: 2px 0;
+}
+
+.supply-qty-val span {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+
+.supply-qty-sub {
+  font-size: 0.7rem;
+  color: var(--text-muted);
+}
+
+.supply-row-done {
+  background: rgba(16, 185, 129, 0.06);
+}
+
+body.dark-mode .supply-quick-chip.done {
+  background: rgba(16, 185, 129, 0.16);
+  color: #6ee7b7;
+  border-color: rgba(16, 185, 129, 0.45);
+}
+
+@media (max-width: 768px) {
+  .supply-lookup-controls {
+    grid-template-columns: 1fr !important;
+  }
+
+  #supply-farmer-quick-input,
+  #supply-farmer-select,
+  #supplies-search,
+  #supplies-zone-filter,
+  #supplies-status-filter {
+    font-size: 16px !important;
+  }
+
+  .supply-qty-grid {
+    grid-template-columns: repeat(2, 1fr) !important;
+  }
+
+  .supply-detail-actions {
+    width: 100%;
+  }
+
+  .supply-detail-actions .btn {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+}
+
 /* Mobile-First Field Weighing Pad Styles */
 .variety-chip {
   padding: 6px 12px;
