@@ -34,6 +34,7 @@ const AgriAuth = {
       plots: 'admin',
       farmers: 'admin',
       services: 'admin',
+      supplies: 'admin',
       purchasing: 'admin',
       analytics: 'admin',
       admin: 'admin'
@@ -43,6 +44,7 @@ const AgriAuth = {
       plots: 'view',
       farmers: 'edit',
       services: 'admin',
+      supplies: 'admin',
       purchasing: 'admin',
       analytics: 'admin',
       admin: 'none'
@@ -52,6 +54,7 @@ const AgriAuth = {
       plots: 'admin',
       farmers: 'edit',
       services: 'view',
+      supplies: 'view',
       purchasing: 'view',
       analytics: 'view',
       admin: 'none'
@@ -61,6 +64,7 @@ const AgriAuth = {
       plots: 'view',
       farmers: 'view',
       services: 'view',
+      supplies: 'view',
       purchasing: 'edit',
       analytics: 'view',
       admin: 'none'
@@ -70,6 +74,7 @@ const AgriAuth = {
       plots: 'view',
       farmers: 'edit',
       services: 'edit',
+      supplies: 'edit',
       purchasing: 'view',
       analytics: 'view',
       admin: 'none'
@@ -79,6 +84,7 @@ const AgriAuth = {
       plots: 'view',
       farmers: 'view',
       services: 'view',
+      supplies: 'view',
       purchasing: 'view',
       analytics: 'view',
       admin: 'none'
@@ -149,6 +155,24 @@ const AgriAuth = {
     if (saved) {
       try {
         this.permissions = JSON.parse(saved);
+        // Merge any newly added module keys (e.g., supplies) from defaultPermissions
+        let updated = false;
+        Object.keys(this.defaultPermissions).forEach(role => {
+          if (!this.permissions[role]) {
+            this.permissions[role] = JSON.parse(JSON.stringify(this.defaultPermissions[role]));
+            updated = true;
+          } else {
+            Object.keys(this.defaultPermissions[role]).forEach(modKey => {
+              if (this.permissions[role][modKey] === undefined) {
+                this.permissions[role][modKey] = this.defaultPermissions[role][modKey];
+                updated = true;
+              }
+            });
+          }
+        });
+        if (updated) {
+          this.savePermissions(false);
+        }
       } catch (e) {
         this.permissions = JSON.parse(JSON.stringify(this.defaultPermissions));
       }
@@ -665,6 +689,7 @@ const AgriAuth = {
       'tab-plots': 'plots',
       'tab-farmers': 'farmers',
       'tab-services': 'services',
+      'tab-supplies': 'supplies',
       'tab-purchasing': 'purchasing',
       'tab-analytics': 'analytics',
       'tab-admin': 'admin'
@@ -753,6 +778,18 @@ const AgriAuth = {
     const btnCollectPayment = document.getElementById('btn-collect-service-payment');
     if (btnCollectPayment) {
       btnCollectPayment.style.display = canEditServices ? 'inline-flex' : 'none';
+    }
+
+    // 7. SUPPLIES DISTRIBUTION CONTROLS
+    const canAdminSupplies = loggedIn && this.canAdmin('supplies');
+    const canEditSupplies = loggedIn && this.canEdit('supplies');
+    ['btn-add-supply-campaign', 'btn-edit-supply-campaign', 'btn-duplicate-supply-campaign', 'btn-delete-supply-campaign', 'btn-add-supply-item'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.style.display = canAdminSupplies ? 'inline-flex' : 'none';
+    });
+    const btnMarkAllRec = document.getElementById('btn-mark-all-received');
+    if (btnMarkAllRec) {
+      btnMarkAllRec.style.display = canEditSupplies ? 'inline-flex' : 'none';
     }
   },
 

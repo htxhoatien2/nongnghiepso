@@ -148,7 +148,24 @@ CREATE TABLE IF NOT EXISTS public.purchasing_sessions (
 );
 
 -- ----------------------------------------------------------------------------
--- 8. BẢNG NHẬT KÝ TRUY VẾT BẢO MẬT (AUDIT_LOGS)
+-- 8. BẢNG ĐỢT CẤP PHÁT VẬT TƯ NÔNG NGHIỆP (SUPPLY_CAMPAIGNS)
+-- ----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS public.supply_campaigns (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  season TEXT,
+  location TEXT,
+  zones JSONB DEFAULT '[]'::jsonb,
+  items JSONB DEFAULT '[]'::jsonb,
+  distributions JSONB DEFAULT '{}'::jsonb,
+  signer_left TEXT,
+  signer_right TEXT,
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- ----------------------------------------------------------------------------
+-- 9. BẢNG NHẬT KÝ TRUY VẾT BẢO MẬT (AUDIT_LOGS)
 -- ----------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS public.audit_logs (
   id TEXT PRIMARY KEY,
@@ -166,6 +183,7 @@ CREATE TABLE IF NOT EXISTS public.audit_logs (
 -- KÍCH HOẠT REALTIME CHO SUPABASE (POSTGRES REPLICATION)
 -- ============================================================================
 ALTER TABLE public.purchasing_sessions REPLICA IDENTITY FULL;
+ALTER TABLE public.supply_campaigns REPLICA IDENTITY FULL;
 ALTER TABLE public.plots REPLICA IDENTITY FULL;
 ALTER TABLE public.service_payments REPLICA IDENTITY FULL;
 ALTER TABLE public.farmers REPLICA IDENTITY FULL;
@@ -184,6 +202,12 @@ BEGIN
     ALTER PUBLICATION supabase_realtime ADD TABLE public.farmers;
     ALTER PUBLICATION supabase_realtime ADD TABLE public.audit_logs;
   END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_publication_tables 
+    WHERE pubname = 'supabase_realtime' AND tablename = 'supply_campaigns'
+  ) THEN
+    ALTER PUBLICATION supabase_realtime ADD TABLE public.supply_campaigns;
+  END IF;
 END $$;
 
 -- ============================================================================
@@ -195,27 +219,37 @@ ALTER TABLE public.farmers ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.service_items ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.service_payments ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.purchasing_sessions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.supply_campaigns ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.audit_logs ENABLE ROW LEVEL SECURITY;
 
 -- Cho phép đọc công khai và đồng bộ Realtime hai chiều toàn diện
 DROP POLICY IF EXISTS "Public Read Plots" ON public.plots;
 DROP POLICY IF EXISTS "Authenticated Manage Plots" ON public.plots;
+DROP POLICY IF EXISTS "Allow All Plots Access" ON public.plots;
 CREATE POLICY "Allow All Plots Access" ON public.plots FOR ALL USING (true) WITH CHECK (true);
 
 DROP POLICY IF EXISTS "Public Read Farmers" ON public.farmers;
 DROP POLICY IF EXISTS "Authenticated Manage Farmers" ON public.farmers;
+DROP POLICY IF EXISTS "Allow All Farmers Access" ON public.farmers;
 CREATE POLICY "Allow All Farmers Access" ON public.farmers FOR ALL USING (true) WITH CHECK (true);
 
 DROP POLICY IF EXISTS "Public Read Service Items" ON public.service_items;
+DROP POLICY IF EXISTS "Allow All Service Items Access" ON public.service_items;
 CREATE POLICY "Allow All Service Items Access" ON public.service_items FOR ALL USING (true) WITH CHECK (true);
 
 DROP POLICY IF EXISTS "Public Read Purchasing" ON public.purchasing_sessions;
 DROP POLICY IF EXISTS "Authenticated Manage Purchasing" ON public.purchasing_sessions;
+DROP POLICY IF EXISTS "Allow All Purchasing Access" ON public.purchasing_sessions;
 CREATE POLICY "Allow All Purchasing Access" ON public.purchasing_sessions FOR ALL USING (true) WITH CHECK (true);
 
+DROP POLICY IF EXISTS "Allow All Supply Campaigns Access" ON public.supply_campaigns;
+CREATE POLICY "Allow All Supply Campaigns Access" ON public.supply_campaigns FOR ALL USING (true) WITH CHECK (true);
+
 DROP POLICY IF EXISTS "Authenticated Manage Payments" ON public.service_payments;
+DROP POLICY IF EXISTS "Allow All Payments Access" ON public.service_payments;
 CREATE POLICY "Allow All Payments Access" ON public.service_payments FOR ALL USING (true) WITH CHECK (true);
 
 DROP POLICY IF EXISTS "Authenticated Insert Logs" ON public.audit_logs;
+DROP POLICY IF EXISTS "Allow All Logs Access" ON public.audit_logs;
 CREATE POLICY "Allow All Logs Access" ON public.audit_logs FOR ALL USING (true) WITH CHECK (true);
 

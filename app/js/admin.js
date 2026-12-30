@@ -654,20 +654,26 @@ const AgriAdmin = {
         icon: 'dollar-sign'
       },
       {
+        key: 'supplies',
+        name: '5. 📦 Cấp Phát Vật Tư Nông Nghiệp',
+        desc: 'Quản lý đợt cấp giống & phân bón theo xứ đồng, định mức/sào, đối chiếu thực xuất kho & ký nhận',
+        icon: 'package'
+      },
+      {
         key: 'purchasing',
-        name: '5. ⚖️ Cân Lúa Cơ Động Tại Ruộng',
+        name: '6. ⚖️ Cân Lúa Cơ Động Tại Ruộng',
         desc: 'Mở phiên cân di động, ghi mẻ cân 1-3 bao, trừ ẩm 12%, in phiếu thu mua A4',
         icon: 'scale'
       },
       {
         key: 'analytics',
-        name: '6. 📊 Báo Cáo & Thống Kê Toàn Xã',
+        name: '7. 📊 Báo Cáo & Thống Kê Toàn Xã',
         desc: 'Biểu đồ sản lượng mùa vụ, cơ cấu giống lúa, phân tích tài chính HTX',
         icon: 'pie-chart'
       },
       {
         key: 'admin',
-        name: '7. 🛡️ Quản Trị Hệ Thống & Bảo Mật',
+        name: '8. 🛡️ Quản Trị Hệ Thống & Bảo Mật',
         desc: 'Quản trị cán bộ, ma trận 3 cấp, quản lý niên vụ, duyệt đăng ký, sao lưu CSDL',
         icon: 'shield-check'
       }
@@ -803,6 +809,7 @@ const AgriAdmin = {
       plots: 'admin',
       farmers: 'admin',
       services: 'admin',
+      supplies: 'admin',
       purchasing: 'admin',
       analytics: 'admin',
       admin: 'admin'

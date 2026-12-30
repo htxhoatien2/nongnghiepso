@@ -31,6 +31,7 @@ const App = {
     try { AgriFarmers.init(); } catch (e) { console.error('AgriFarmers init error:', e); }
     try { AgriAnalytics.init(); } catch (e) { console.error('AgriAnalytics init error:', e); }
     try { AgriServices.init(); } catch (e) { console.error('AgriServices init error:', e); }
+    try { if (window.AgriSupplies) AgriSupplies.init(); } catch (e) { console.error('AgriSupplies init error:', e); }
     try { if (window.AgriPurchasing) AgriPurchasing.init(); } catch (e) { console.error('AgriPurchasing init error:', e); }
 
     // 5. Setup Progressive Web App (PWA) Offline & Installation
@@ -144,6 +145,7 @@ const App = {
         'tab-plots': 'plots',
         'tab-farmers': 'farmers',
         'tab-services': 'services',
+        'tab-supplies': 'supplies',
         'tab-purchasing': 'purchasing',
         'tab-analytics': 'analytics',
         'tab-admin': 'admin'
@@ -219,6 +221,16 @@ const App = {
         setTimeout(() => {
           anaObj.renderSubTab(anaObj.currentSubTab || 'subtab-land');
         }, 100);
+      }
+    }
+
+    // Render Supplies subsystem if switching to supplies
+    if (tabId === 'tab-supplies') {
+      const supObj = window.AgriSupplies || (typeof AgriSupplies !== 'undefined' ? AgriSupplies : null);
+      if (supObj) {
+        setTimeout(() => {
+          supObj.render();
+        }, 50);
       }
     }
 

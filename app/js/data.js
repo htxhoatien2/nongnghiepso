@@ -38,6 +38,7 @@ const AgriData = {
         
         this.ensureServiceItems();
         this.ensurePurchasingData();
+        this.ensureSupplyData();
         this.recalculateKPIs();
         this.isLoaded = true;
         console.log('AgriData loaded from embedded storage:', {
@@ -67,6 +68,7 @@ const AgriData = {
 
       this.ensureServiceItems();
       this.ensurePurchasingData();
+      this.ensureSupplyData();
       this.recalculateKPIs();
       this.isLoaded = true;
       console.log('AgriData loaded via fetch:', {
@@ -144,6 +146,298 @@ const AgriData = {
         "ST25": 9500
       };
     }
+  },
+
+  // =========================================================================
+  // SUPPLY DISTRIBUTION CAMPAIGNS (PHÂN HỆ CẤP PHÁT VẬT TƯ NÔNG NGHIỆP)
+  // =========================================================================
+  ensureSupplyData() {
+    if (!this.data) this.data = {};
+    if (!this.data.supply_campaigns || !Array.isArray(this.data.supply_campaigns) || this.data.supply_campaigns.length === 0) {
+      this.data.supply_campaigns = [
+        {
+          id: 'camp_hg383_dx2627',
+          name: 'Mô hình khảo nghiệm giống HG383',
+          season: 'Đông Xuân 2026-2027',
+          location: 'An Trạch',
+          zones: [
+            'Lô 11 Thổ', 'Lô 12 Thổ', 'Lô 14 Thổ', 'Lô 15 Thổ',
+            'Lô 16 Thổ', 'Lô 17 Thổ', 'Lô 18 Thổ', 'Lô 19 Thổ',
+            'Lô 20 Thổ', 'Lô 21 Thổ', 'Lô 22 Thổ', 'Lô 23 Thổ',
+            'Lô 9-Lúa', 'La Châu'
+          ],
+          signer_left: 'ĐẠI DIỆN BND THÔN AN TRẠCH',
+          signer_right: 'ĐẠI DIỆN HTX HÒA TIẾN 2',
+          items: [
+            { id: 'sup_hg383_seed', name: 'Giống HG383', rate_per_sao: 6, unit: 'kg', unit_price: 28000, decimals: 0, actual_issued: null, is_active: true },
+            { id: 'sup_hg383_hc15_1', name: 'HC15 (Đợt 1)', rate_per_sao: 50, unit: 'kg', unit_price: 4000, decimals: 0, actual_issued: null, is_active: true },
+            { id: 'sup_hg383_hc15_2', name: 'HC15 (Đợt 2)', rate_per_sao: 20, unit: 'kg', unit_price: 4000, decimals: 0, actual_issued: null, is_active: true },
+            { id: 'sup_hg383_ure', name: 'URE', rate_per_sao: 0, unit: 'kg', unit_price: 19000, decimals: 0, actual_issued: null, is_active: false },
+            { id: 'sup_hg383_lan', name: 'Lân', rate_per_sao: 0, unit: 'kg', unit_price: 11000, decimals: 0, actual_issued: null, is_active: false },
+            { id: 'sup_hg383_kali', name: 'Kali', rate_per_sao: 0, unit: 'kg', unit_price: 18000, decimals: 0, actual_issued: null, is_active: false }
+          ],
+          distributions: {},
+          created_at: new Date().toISOString()
+        },
+        {
+          id: 'camp_baotieu_antrach',
+          name: 'Mô hình liên kết sản xuất bao tiêu sản phẩm',
+          season: 'Đông Xuân 2026-2027',
+          location: 'An Trạch',
+          zones: [
+            'Lô 1', 'Lô 2', 'Lô 3', 'Lô 5', 'Lô 6', 'Lô 7',
+            'Lô 10', 'Lô 11', 'Lô 12', 'Lô 15', 'Lô 16', 'Lô 17'
+          ],
+          signer_left: 'ĐẠI DIỆN BND THÔN AN TRẠCH',
+          signer_right: 'ĐẠI DIỆN HTX HÒA TIẾN 2',
+          items: [
+            { id: 'sup_bt_seed', name: 'Giống cấp', rate_per_sao: 3, unit: 'kg', unit_price: 28000, decimals: 1, actual_issued: 860, is_active: true },
+            { id: 'sup_bt_visinh', name: 'Phân Vi sinh', rate_per_sao: 70, unit: 'kg', unit_price: 4000, decimals: 0, actual_issued: 21454, is_active: true },
+            { id: 'sup_bt_dam', name: 'Đạm', rate_per_sao: 3, unit: 'kg', unit_price: 19000, decimals: 1, actual_issued: 966, is_active: true },
+            { id: 'sup_bt_lan', name: 'Lân', rate_per_sao: 2.5, unit: 'kg', unit_price: 11000, decimals: 1, actual_issued: 750, is_active: true },
+            { id: 'sup_bt_kali', name: 'Kali', rate_per_sao: 2.5, unit: 'kg', unit_price: 18000, decimals: 1, actual_issued: 750, is_active: true }
+          ],
+          distributions: {},
+          created_at: new Date().toISOString()
+        }
+      ];
+    }
+  },
+
+  broadcastSuppliesUpdated() {
+    if (window.AgriSync && typeof AgriSync.broadcastEvent === 'function') {
+      AgriSync.broadcastEvent('SUPPLIES_UPDATED', {
+        supply_campaigns: this.data.supply_campaigns,
+        timestamp: Date.now()
+      });
+    }
+  },
+
+  getSupplyCampaigns() {
+    this.ensureSupplyData();
+    return this.data.supply_campaigns;
+  },
+
+  getSupplyCampaign(id) {
+    this.ensureSupplyData();
+    return this.data.supply_campaigns.find(c => c.id === id) || null;
+  },
+
+  addSupplyCampaign(campaignObj) {
+    this.ensureSupplyData();
+    const id = campaignObj.id || ('camp_' + Date.now().toString(36) + '_' + Math.random().toString(36).substr(2, 4));
+    const newCampaign = {
+      id: id,
+      name: (campaignObj.name || 'Đợt cấp phát mới').trim(),
+      season: (campaignObj.season || 'Đông Xuân 2026-2027').trim(),
+      location: (campaignObj.location || 'An Trạch').trim(),
+      zones: Array.isArray(campaignObj.zones) ? campaignObj.zones : [],
+      signer_left: (campaignObj.signer_left || 'ĐẠI DIỆN BND THÔN').trim(),
+      signer_right: (campaignObj.signer_right || 'ĐẠI DIỆN HTX HÒA TIẾN 2').trim(),
+      items: Array.isArray(campaignObj.items) ? campaignObj.items : [],
+      distributions: campaignObj.distributions && typeof campaignObj.distributions === 'object' ? campaignObj.distributions : {},
+      created_at: new Date().toISOString()
+    };
+    this.data.supply_campaigns.unshift(newCampaign);
+    this.persist();
+    this.broadcastSuppliesUpdated();
+    return newCampaign;
+  },
+
+  updateSupplyCampaign(id, updatedObj) {
+    this.ensureSupplyData();
+    const idx = this.data.supply_campaigns.findIndex(c => c.id === id);
+    if (idx === -1) return null;
+    const existing = this.data.supply_campaigns[idx];
+    this.data.supply_campaigns[idx] = {
+      ...existing,
+      ...updatedObj,
+      id: existing.id,
+      name: updatedObj.name !== undefined ? updatedObj.name.trim() : existing.name,
+      season: updatedObj.season !== undefined ? updatedObj.season.trim() : existing.season,
+      location: updatedObj.location !== undefined ? updatedObj.location.trim() : existing.location,
+      signer_left: updatedObj.signer_left !== undefined ? updatedObj.signer_left.trim() : existing.signer_left,
+      signer_right: updatedObj.signer_right !== undefined ? updatedObj.signer_right.trim() : existing.signer_right,
+      zones: Array.isArray(updatedObj.zones) ? updatedObj.zones : existing.zones
+    };
+    this.persist();
+    this.broadcastSuppliesUpdated();
+    return this.data.supply_campaigns[idx];
+  },
+
+  deleteSupplyCampaign(id) {
+    this.ensureSupplyData();
+    const initialLen = this.data.supply_campaigns.length;
+    this.data.supply_campaigns = this.data.supply_campaigns.filter(c => c.id !== id);
+    if (this.data.supply_campaigns.length !== initialLen) {
+      this.persist();
+      this.broadcastSuppliesUpdated();
+      return true;
+    }
+    return false;
+  },
+
+  duplicateSupplyCampaign(id) {
+    const src = this.getSupplyCampaign(id);
+    if (!src) return null;
+    const copy = JSON.parse(JSON.stringify(src));
+    copy.id = 'camp_' + Date.now().toString(36) + '_' + Math.random().toString(36).substr(2, 4);
+    copy.name = `${src.name} (Bản sao)`;
+    copy.items = (copy.items || []).map((it, i) => ({
+      ...it,
+      id: 'sup_' + Date.now().toString(36) + '_' + i + '_' + Math.random().toString(36).substr(2, 3),
+      actual_issued: null
+    }));
+    copy.distributions = {};
+    copy.created_at = new Date().toISOString();
+    this.data.supply_campaigns.unshift(copy);
+    this.persist();
+    this.broadcastSuppliesUpdated();
+    return copy;
+  },
+
+  addSupplyItem(campaignId, itemObj) {
+    const camp = this.getSupplyCampaign(campaignId);
+    if (!camp) return null;
+    if (!Array.isArray(camp.items)) camp.items = [];
+    const newItem = {
+      id: itemObj.id || ('sup_' + Date.now().toString(36) + '_' + Math.random().toString(36).substr(2, 4)),
+      name: (itemObj.name || 'Vật tư mới').trim(),
+      rate_per_sao: parseFloat(itemObj.rate_per_sao) || 0,
+      unit: (itemObj.unit || 'kg').trim(),
+      unit_price: parseFloat(itemObj.unit_price) || 0,
+      decimals: itemObj.decimals === 1 || String(itemObj.decimals) === '1' ? 1 : 0,
+      actual_issued: itemObj.actual_issued === '' || itemObj.actual_issued == null ? null : parseFloat(itemObj.actual_issued),
+      is_active: itemObj.is_active !== undefined ? Boolean(itemObj.is_active) : true
+    };
+    if (isNaN(newItem.actual_issued)) newItem.actual_issued = null;
+    camp.items.push(newItem);
+    this.persist();
+    this.broadcastSuppliesUpdated();
+    return newItem;
+  },
+
+  updateSupplyItem(campaignId, itemId, updatedObj) {
+    const camp = this.getSupplyCampaign(campaignId);
+    if (!camp || !Array.isArray(camp.items)) return null;
+    const idx = camp.items.findIndex(it => it.id === itemId);
+    if (idx === -1) return null;
+    const existing = camp.items[idx];
+    let actualVal = existing.actual_issued;
+    if (updatedObj.actual_issued !== undefined) {
+      if (updatedObj.actual_issued === '' || updatedObj.actual_issued === null) {
+        actualVal = null;
+      } else {
+        const parsed = parseFloat(updatedObj.actual_issued);
+        actualVal = isNaN(parsed) ? null : parsed;
+      }
+    }
+    camp.items[idx] = {
+      ...existing,
+      ...updatedObj,
+      id: existing.id,
+      name: updatedObj.name !== undefined ? updatedObj.name.trim() : existing.name,
+      rate_per_sao: updatedObj.rate_per_sao !== undefined ? (parseFloat(updatedObj.rate_per_sao) || 0) : existing.rate_per_sao,
+      unit: updatedObj.unit !== undefined ? updatedObj.unit.trim() : existing.unit,
+      unit_price: updatedObj.unit_price !== undefined ? (parseFloat(updatedObj.unit_price) || 0) : existing.unit_price,
+      decimals: updatedObj.decimals !== undefined ? (Number(updatedObj.decimals) === 1 ? 1 : 0) : existing.decimals,
+      actual_issued: actualVal,
+      is_active: updatedObj.is_active !== undefined ? Boolean(updatedObj.is_active) : existing.is_active
+    };
+    this.persist();
+    this.broadcastSuppliesUpdated();
+    return camp.items[idx];
+  },
+
+  deleteSupplyItem(campaignId, itemId) {
+    const camp = this.getSupplyCampaign(campaignId);
+    if (!camp || !Array.isArray(camp.items)) return false;
+    const initialLen = camp.items.length;
+    camp.items = camp.items.filter(it => it.id !== itemId);
+    if (camp.items.length !== initialLen) {
+      this.persist();
+      this.broadcastSuppliesUpdated();
+      return true;
+    }
+    return false;
+  },
+
+  toggleSupplyItem(campaignId, itemId) {
+    const camp = this.getSupplyCampaign(campaignId);
+    if (!camp || !Array.isArray(camp.items)) return null;
+    const item = camp.items.find(it => it.id === itemId);
+    if (!item) return null;
+    item.is_active = !item.is_active;
+    this.persist();
+    this.broadcastSuppliesUpdated();
+    return item.is_active;
+  },
+
+  updateSupplyActualIssued(campaignId, itemId, actualQty) {
+    return this.updateSupplyItem(campaignId, itemId, {
+      actual_issued: (actualQty === '' || actualQty == null) ? null : actualQty
+    });
+  },
+
+  setSupplyDistribution(campaignId, plotIds, status, meta = {}) {
+    const camp = this.getSupplyCampaign(campaignId);
+    if (!camp) return false;
+    if (!camp.distributions || typeof camp.distributions !== 'object') {
+      camp.distributions = {};
+    }
+    const ids = Array.isArray(plotIds) ? plotIds : [plotIds];
+    const nowIso = new Date().toISOString();
+    ids.forEach(pid => {
+      const key = String(pid);
+      if (status === 'received') {
+        camp.distributions[key] = {
+          status: 'received',
+          received_at: meta.received_at || nowIso,
+          receiver_name: meta.receiver_name || '',
+          officer_name: meta.officer_name || '',
+          note: meta.note || ''
+        };
+      } else {
+        camp.distributions[key] = {
+          status: 'pending',
+          received_at: null,
+          receiver_name: '',
+          officer_name: meta.officer_name || '',
+          note: meta.note || ''
+        };
+      }
+    });
+    this.persist();
+    this.broadcastSuppliesUpdated();
+    return true;
+  },
+
+  calculateSupplyRow(areaM2, activeItems) {
+    const area = parseFloat(areaM2) || 0;
+    const items = Array.isArray(activeItems) ? activeItems : [];
+    let totalAmount = 0;
+    const breakdown = items.map(it => {
+      const rate = parseFloat(it.rate_per_sao) || 0;
+      const price = parseFloat(it.unit_price) || 0;
+      const decimals = Number(it.decimals) === 1 ? 1 : 0;
+      const qtyExact = (rate / 500) * area;
+      const qtyDisplay = Number(qtyExact.toFixed(decimals));
+      const amount = Math.round(qtyExact * price);
+      totalAmount += amount;
+      return {
+        id: it.id,
+        name: it.name,
+        unit: it.unit || 'kg',
+        decimals: decimals,
+        qty_exact: qtyExact,
+        qty_display: qtyDisplay,
+        amount: amount
+      };
+    });
+    return {
+      breakdown: breakdown,
+      total_amount: totalAmount
+    };
   },
 
   // Save current state to localStorage and re-sync metrics

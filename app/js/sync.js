@@ -512,6 +512,17 @@ const AgriSync = {
     } else if (packet.type === 'PAYMENT_UPDATED') {
       if (window.AgriServices && window.App.currentTab === 'tab-services') AgriServices.render();
       if (window.AgriAnalytics) AgriAnalytics.renderKPIs();
+    } else if (packet.type === 'SUPPLIES_UPDATED') {
+      const campaigns = packet.payload?.supply_campaigns;
+      if (Array.isArray(campaigns) && window.AgriData && AgriData.data) {
+        AgriData.data.supply_campaigns = campaigns;
+        AgriData.saveCustomRawData();
+        AgriData.persist();
+        if (window.AgriSupplies) AgriSupplies.render();
+        if (!isLocalBroadcast) {
+          this.showLiveToast('📦 [Realtime] Dữ liệu cấp phát vật tư vừa được đồng bộ!');
+        }
+      }
     } else if (packet.type === 'REQUEST_FULL_SYSTEM_STATE') {
       // Thiết bị khác đang mở và yêu cầu đồng bộ trạng thái mới nhất
       if (window.AgriAuth && AgriAuth.users && AgriAuth.users.length > 0) {
@@ -521,11 +532,12 @@ const AgriSync = {
           permissions: AgriAuth.permissions || {},
           seasons: window.AgriAdmin ? AgriAdmin.seasons : null,
           ricePrices: window.AgriAdmin ? AgriAdmin.ricePrices : null,
-          purchasing_sessions: (window.AgriData && AgriData.data) ? AgriData.data.purchasing_sessions : []
+          purchasing_sessions: (window.AgriData && AgriData.data) ? AgriData.data.purchasing_sessions : [],
+          supply_campaigns: (window.AgriData && AgriData.data) ? AgriData.data.supply_campaigns : []
         });
       }
     } else if (packet.type === 'RESPONSE_FULL_SYSTEM_STATE') {
-      const { users, pendingUsers, permissions, seasons, ricePrices, purchasing_sessions } = packet.payload || {};
+      const { users, pendingUsers, permissions, seasons, ricePrices, purchasing_sessions, supply_campaigns } = packet.payload || {};
       let changed = false;
 
       // 1. Đồng bộ Thành Viên Cán Bộ
@@ -570,6 +582,14 @@ const AgriSync = {
           AgriPurchasing.filterSessions();
         }
         if (window.AgriAnalytics) AgriAnalytics.renderKPIs();
+      }
+
+      // 6. Đồng bộ Đợt cấp phát vật tư
+      if (Array.isArray(supply_campaigns) && window.AgriData && AgriData.data) {
+        AgriData.data.supply_campaigns = supply_campaigns;
+        AgriData.saveCustomRawData();
+        AgriData.persist();
+        if (window.AgriSupplies) AgriSupplies.render();
       }
 
       if (changed) {
