@@ -614,14 +614,17 @@ const AgriSync = {
     } else if (packet.type === 'AGRIGIS_PENDING_USERS_UPDATED') {
       const pending = packet.payload?.pendingUsers;
       if (Array.isArray(pending) && window.AgriAuth) {
-        AgriAuth.pendingUsers = pending;
-        AgriAuth.savePendingUsers(false);
-        if (window.AgriAdmin) {
-          AgriAdmin.renderPendingApprovalsTable();
-          AgriAdmin.updatePendingCountBadges();
-        }
-        if (!isLocalBroadcast) {
-          this.showLiveToast('📋 [Realtime] Danh sách hồ sơ chờ duyệt vừa được cập nhật!');
+        const isChanged = JSON.stringify(AgriAuth.pendingUsers || []) !== JSON.stringify(pending);
+        if (isChanged) {
+          AgriAuth.pendingUsers = pending;
+          AgriAuth.savePendingUsers(false);
+          if (window.AgriAdmin) {
+            AgriAdmin.renderPendingApprovalsTable();
+            AgriAdmin.updatePendingCountBadges();
+          }
+          if (!isLocalBroadcast) {
+            this.showLiveToast('📋 [Realtime] Danh sách hồ sơ chờ duyệt vừa được cập nhật!');
+          }
         }
       }
     } else if (packet.type === 'AGRIGIS_PERMISSIONS_UPDATED') {

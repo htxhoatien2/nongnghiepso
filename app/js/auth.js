@@ -1435,7 +1435,7 @@ const AgriAuth = {
     } else {
       this.pendingUsers = [];
     }
-    this.savePendingUsers();
+    this.savePendingUsers(false);
     return this.pendingUsers;
   },
 
